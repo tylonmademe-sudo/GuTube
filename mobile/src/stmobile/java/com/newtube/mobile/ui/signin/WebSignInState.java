@@ -84,6 +84,7 @@ public final class WebSignInState {
     public static void select(Context context, int slot) {
         prefs(context).edit().putInt("selected_slot", slot).apply();
         WebSession.setAuthUser(slot);
+        com.newtube.mobile.ui.meetune.MeeTune.notifyAccountChanged();
     }
 
     /** Applies the saved choice to the web session (app start). */
@@ -123,6 +124,7 @@ public final class WebSignInState {
     public static void clear(Context context) {
         prefs(context).edit().clear().apply();
         WebSession.setAuthUser(0);
+        com.newtube.mobile.ui.meetune.MeeTune.notifyAccountChanged();
     }
 
     /** Blocking, worker only. Expire domain and host cookies without touching unrelated sites. */

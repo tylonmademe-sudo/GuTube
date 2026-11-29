@@ -33,7 +33,7 @@ import java.util.Locale;
  * with a greeting for the time of day and three glass shortcuts: Settings, Customization and Check
  * for updates, under a card of time spent in GuTube (UsageStats). A tap anywhere else, or Back, closes it.
  */
-final class GreetingOverlay {
+public final class GreetingOverlay {
     private static final int[][] PERIODS = {
             {R.string.mobile_greet_morning, R.string.mobile_greet_morning_line},
             {R.string.mobile_greet_afternoon, R.string.mobile_greet_afternoon_line},
@@ -43,6 +43,8 @@ final class GreetingOverlay {
 
     private final ComponentActivity mActivity;
     private final View mOverlay;
+    @androidx.annotation.Nullable
+    private final View mBlurTarget;
     private final View mScroll;
     private final View mScrollInner;
     private final View mContent;
@@ -66,17 +68,34 @@ final class GreetingOverlay {
     };
 
     GreetingOverlay(ComponentActivity activity) {
+        this(activity, activity.findViewById(R.id.mobile_greet_overlay),
+                activity.findViewById(R.id.mobile_blur_target), false, null);
+    }
+
+    public GreetingOverlay(ComponentActivity activity, @androidx.annotation.Nullable View overlay,
+            @androidx.annotation.Nullable View blurTarget, boolean music,
+            @androidx.annotation.Nullable Runnable onSettings) {
         mActivity = activity;
-        mOverlay = activity.findViewById(R.id.mobile_greet_overlay);
+        mBlurTarget = blurTarget != null ? blurTarget : activity.findViewById(R.id.mobile_blur_target);
+        mOverlay = overlay != null ? overlay : activity.findViewById(R.id.mobile_greet_overlay);
         if (mOverlay instanceof com.newtube.mobile.ui.common.GlassView) {
             ((com.newtube.mobile.ui.common.GlassView) mOverlay).setLiquid(false);
+            if (mBlurTarget != null) {
+                com.newtube.mobile.ui.common.Glass.blur(mOverlay, mBlurTarget);
+            }
         }
-        mScroll = activity.findViewById(R.id.mobile_greet_scroll);
-        mScrollInner = activity.findViewById(R.id.mobile_greet_scroll_inner);
-        mContent = activity.findViewById(R.id.mobile_greet_content);
-        mActions = activity.findViewById(R.id.mobile_greet_actions);
-        mTitle = activity.findViewById(R.id.mobile_greet_title);
-        mLine = activity.findViewById(R.id.mobile_greet_line);
+        mScroll = mOverlay != null ? mOverlay.findViewById(R.id.mobile_greet_scroll)
+                : activity.findViewById(R.id.mobile_greet_scroll);
+        mScrollInner = mOverlay != null ? mOverlay.findViewById(R.id.mobile_greet_scroll_inner)
+                : activity.findViewById(R.id.mobile_greet_scroll_inner);
+        mContent = mOverlay != null ? mOverlay.findViewById(R.id.mobile_greet_content)
+                : activity.findViewById(R.id.mobile_greet_content);
+        mActions = mOverlay != null ? mOverlay.findViewById(R.id.mobile_greet_actions)
+                : activity.findViewById(R.id.mobile_greet_actions);
+        mTitle = mOverlay != null ? mOverlay.findViewById(R.id.mobile_greet_title)
+                : activity.findViewById(R.id.mobile_greet_title);
+        mLine = mOverlay != null ? mOverlay.findViewById(R.id.mobile_greet_line)
+                : activity.findViewById(R.id.mobile_greet_line);
         if (mOverlay instanceof ViewGroup) {
             ((ViewGroup) mOverlay).setClipChildren(false);
             ((ViewGroup) mOverlay).setClipToPadding(false);
@@ -158,7 +177,13 @@ final class GreetingOverlay {
             }
         });
         addOption(actionsParent, R.drawable.ic_mobile_settings, R.string.header_settings,
-                () -> open(null));
+                () -> {
+                    if (onSettings != null) {
+                        onSettings.run();
+                    } else {
+                        open(null);
+                    }
+                });
         addOption(actionsParent, R.drawable.ic_mobile_update, R.string.check_for_updates, () -> {
             if (AppUpdatePresenter.isInAppUpdatesDisabled()) {
                 open(SettingsPages.ABOUT); // store build: no updater, the version lives in About
@@ -195,7 +220,9 @@ final class GreetingOverlay {
     private void frost(View glass) {
         float blur = glass.getId() == R.id.tiltCard ? 10f : 24f;
         ((com.newtube.mobile.ui.common.GlassView) glass).setBlur(blur);
-        com.newtube.mobile.ui.common.Glass.blur(glass, mActivity.findViewById(R.id.mobile_blur_target));
+        if (mBlurTarget != null) {
+            com.newtube.mobile.ui.common.Glass.blur(glass, mBlurTarget);
+        }
     }
 
     private void open(String pageId) {
@@ -335,7 +362,7 @@ final class GreetingOverlay {
         mAdaptiveInitialized = true;
     }
 
-    void show() {
+    public void show() {
         if (mScroll != null) {
             mScroll.scrollTo(0, 0);
             ViewCompat.requestApplyInsets(mScroll);

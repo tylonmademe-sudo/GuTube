@@ -6,4 +6,6 @@
     <item name="mobile_jiggle_animator" type="id" />
     <!-- GUTUBE(glass): the lit rim SheetGlass puts on a frosted sheet, so it is put on once. -->
     <item name="mobile_sheet_rim" type="id" />
+    <!-- MEETUNE: in-flight switch guard on the content view. -->
+    <item name="meetune_switching" type="id" />
 </resources>

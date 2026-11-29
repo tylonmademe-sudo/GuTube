@@ -142,4 +142,8 @@
     <color name="yt_snackbar_bg">#F2212121</color>
     <color name="yt_snackbar_stroke">#1AFFFFFF</color>
     <color name="yt_snackbar_action">#3EA6FF</color>
+    <!-- MEETUNE -->
+    <color name="meetune_accent">#FF2D55</color>
+    <!-- MEETUNE: the music player's glass buttons, white glass over the art in both themes. -->
+    <color name="meetune_player_glass">#29FFFFFF</color>
 </resources>

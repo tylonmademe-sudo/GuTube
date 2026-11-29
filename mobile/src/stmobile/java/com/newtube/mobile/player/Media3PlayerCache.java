@@ -159,6 +159,25 @@ public final class Media3PlayerCache {
         }
     }
 
+    /**
+     * MEETUNE: drop cached spans for {@code urls} (used when a song's cache is cleared).
+     */
+    public static int remove(Context context, java.util.List<String> urls) {
+        Cache cache = get(context);
+        if (cache == null || urls == null) {
+            return 0;
+        }
+        int removed = 0;
+        for (String url : urls) {
+            String key = url != null ? buildStableKey(android.net.Uri.parse(url)) : null;
+            if (key != null && !cache.getCachedSpans(key).isEmpty()) {
+                cache.removeResource(key);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
     /** The cache's folder, for the Storage page to size. */
     public static File dir(Context context) {
         return new File(context.getApplicationContext().getCacheDir(), CACHE_DIR_NAME);

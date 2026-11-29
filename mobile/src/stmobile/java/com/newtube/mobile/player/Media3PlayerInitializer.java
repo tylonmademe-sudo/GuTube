@@ -104,6 +104,7 @@ public class Media3PlayerInitializer {
 
     private final Context mContext;
     private final int mMaxBufferBytes;
+    private final BassSwap mBassSwap = new BassSwap();
     @Nullable private DefaultPreloadManager.Builder mPreloadManagerBuilder;
     @Nullable private DefaultTrackSelector mPreloadTrackSelector;
 
@@ -366,7 +367,7 @@ public class Media3PlayerInitializer {
         mPreloadTrackSelector = null;
 
         DefaultRenderersFactory renderersFactory = new PrerollRenderersFactory(mContext,
-                opusPrerollSkipEnabled())
+                opusPrerollSkipEnabled(), mBassSwap)
                 // A blacklisted/failed primary decoder falls back to another instead of erroring
                 // (replaces the legacy BlacklistMediaCodecSelector's job for the common cases).
                 .setEnableDecoderFallback(true);
@@ -481,10 +482,13 @@ public class Media3PlayerInitializer {
      */
     static final class PrerollRenderersFactory extends DefaultRenderersFactory {
         private final boolean mSkipOpusPreroll;
+        private final BassSwap mBassSwap;
 
-        PrerollRenderersFactory(Context context, boolean skipOpusPreroll) {
+        PrerollRenderersFactory(Context context, boolean skipOpusPreroll, BassSwap bassSwap) {
             super(context);
             mSkipOpusPreroll = skipOpusPreroll;
+            mBassSwap = bassSwap;
+            setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON);
         }
 
         /**
@@ -520,12 +524,21 @@ public class Media3PlayerInitializer {
         @Override
         protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(Context context,
                 boolean enableFloatOutput, boolean enableAudioOutputPlaybackParams) {
-            return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+            // MEETUNE: wrapped to ask a USB DAC for bit-perfect output of each song's format
+            return com.newtube.mobile.ui.meetune.MeeTuneBitPerfect.wrap(context,
+                    new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                     .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[] {
-                            HeadphoneEq.processor(context)})
-                    .build();
+                            HeadphoneEq.processor(context),
+                            // MEETUNE(issue #281): Karaoke, MeeTune songs only
+                            com.newtube.mobile.ui.meetune.MeeTuneKaraoke.processor(context),
+                            // MEETUNE: its own equalizer, only on MeeTune songs (untouched copy otherwise)
+                            com.newtube.mobile.ui.meetune.MeeTuneEq.processor(context),
+                            // MEETUNE(issue #262): Spatial sound, after the equalizer, MeeTune songs only
+                            com.newtube.mobile.ui.meetune.MeeTuneSpatial.processor(context),
+                            mBassSwap.processor()}) // MEETUNE(automix)
+                    .build());
         }
 
         @Override
@@ -558,6 +571,38 @@ public class Media3PlayerInitializer {
                 }
             }
         }
+    }
+
+    /**
+     * MEETUNE(crossfade): a second, sound-only player for a song's last seconds while the next one
+     * starts. The same audio chain as the main player (headphone correction, MeeTune's equalizer and
+     * Spatial sound), no video or text, never takes audio focus, and the same bitrate ceiling.
+     */
+    public static ExoPlayer createTailPlayer(Context context, int maxAudioBitrate, BassSwap bassSwap) {
+        DefaultTrackSelector selector = new DefaultTrackSelector(context);
+        selector.setParameters(selector.buildUponParameters()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .setMaxAudioBitrate(maxAudioBitrate));
+        ExoPlayer player = new ExoPlayer.Builder(context, new PrerollRenderersFactory(context, false, bassSwap))
+                .setTrackSelector(selector)
+                .build();
+        player.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(), /* handleAudioFocus= */ false);
+        int session = AudioEffects.tailSessionId(context); // MEETUBE(dolby-session)
+        if (session > 0) {
+            player.setAudioSessionId(session);
+        } else {
+            AudioEffects.attachTail(context, player); // its own session: the same equalizer and boost
+        }
+        return player;
+    }
+
+    /** MEETUNE(automix): the main player's bass knob. */
+    public BassSwap getBassSwap() {
+        return mBassSwap;
     }
 
     /** Valid after createPlayer; the controller owns and releases the built manager. */

@@ -25,6 +25,14 @@ public final class ChipBar {
         mSlopPx = Math.round(16 * row.getResources().getDisplayMetrics().density);
     }
 
+    /** MEETUNE: chip bar with an optional expand arrow. */
+    public ChipBar(View row, View arrow) {
+        this(row);
+        if (arrow != null) {
+            arrow.setVisibility(View.GONE);
+        }
+    }
+
     /** On for Home and its topics (not over the You panel); off hides row, without animation. */
     public void setActive(boolean active) {
         if (active == mActive) {

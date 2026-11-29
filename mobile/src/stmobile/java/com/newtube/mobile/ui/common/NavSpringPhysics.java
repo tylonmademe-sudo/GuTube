@@ -110,10 +110,13 @@ public final class NavSpringPhysics {
     }
 
     public static void attachToItem(@NonNull View itemView) {
-        // Remove any default background or foreground ripples
+        // Remove any default background, foreground ripples, or system long-press tooltips
         itemView.setBackground(null);
         itemView.setBackgroundColor(Color.TRANSPARENT);
         itemView.setForeground(null);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            itemView.setTooltipText(null);
+        }
 
         View iconView = findIconView(itemView);
         if (iconView == null) {

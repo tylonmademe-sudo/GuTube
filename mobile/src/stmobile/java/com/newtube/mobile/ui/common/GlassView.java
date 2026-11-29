@@ -93,7 +93,7 @@ public class GlassView extends FrameLayout {
     /** The widest it grows (glassMaxWidth), 0: no limit. */
     private final int mMaxWidth;
     /** The frost fades out over this much of the bottom (glassFadeBottom), 0: a hard edge. */
-    private final int mFadeBottom;
+    private int mFadeBottom;
     private final Paint mFadePaint = new Paint();
     @Nullable private RenderNode mNode;
 
@@ -202,6 +202,20 @@ public class GlassView extends FrameLayout {
      * GUTUBE(youtube mode): no glass of its own - its content alone, on whatever is under it (the
      * top bar's brand and buttons sit straight on the bar's frost). Call before {@link #setSource}.
      */
+    public int getTint() {
+        return mTint;
+    }
+
+    public void setFadeBottom(int px) {
+        if (px == mFadeBottom) return;
+        mFadeBottom = px;
+        int h = getHeight();
+        if (px > 0 && h > 0) {
+            mFadePaint.setShader(new LinearGradient(0, h - px, 0, h, 0xFF000000, 0x00000000, Shader.TileMode.CLAMP));
+        }
+        invalidate();
+    }
+
     public void setPlain() {
         mTint = 0;
         mLiquid = false;

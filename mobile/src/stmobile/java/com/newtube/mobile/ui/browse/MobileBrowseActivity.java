@@ -966,7 +966,9 @@ public class MobileBrowseActivity extends MobileActivity
         mMiniClosing = false;
         MiniPlayerBridge.setClosing(null);
         foldMiniCard();
-        MiniPlayerBridge.close();
+        if (MiniPlayerBridge.close()) { // MEETUNE: the other side's session lives on, paused: its sound back
+            MiniPlayerBridge.setVolume(mMiniVolumeBeforeClose);
+        }
     }
 
     /** The session was handed a new video while the card left: it lives on; the card still goes. */
@@ -982,7 +984,7 @@ public class MobileBrowseActivity extends MobileActivity
     private void syncMiniPlayer() {
         finishMiniClose(); // a card closing when this runs is closed, not brought back
         ExoPlayer player = MiniPlayerBridge.getPlayer();
-        if (player == null) {
+        if (player == null || !MiniPlayerBridge.claim(false)) { // MEETUNE: a song stays in MeeTune
             hideMiniPlayer();
             return;
         }
@@ -2698,6 +2700,27 @@ public class MobileBrowseActivity extends MobileActivity
                 && mBottomNav.getMenu().findItem(toMenuItemId(mCurrentSectionId)) == null;
         mTopBar.show(subScreen, mYouShowing ? getString(R.string.mobile_nav_you) : getCurrentSectionTitle());
         updateChipRow();
+        syncMeeTuneHint();
+    }
+
+    /**
+     * MEETUNE: "Tap the icon to switch to MeeTune" under the brand pill, on Home's own screen only,
+     * until its X closes it or the user first switches to MeeTune. It rides with the pill.
+     */
+    private void syncMeeTuneHint() {
+        View hint = findViewById(R.id.mobile_meetune_hint);
+        View brand = findViewById(R.id.mobile_brand_glass);
+        boolean show = hint != null && brand != null && com.newtube.mobile.ui.meetune.MeeTune.homeHint(this)
+                && !mYouShowing && mCurrentSectionId == MediaGroup.TYPE_HOME
+                && findViewById(R.id.mobile_title_back).getVisibility() != View.VISIBLE;
+        if (hint == null) return;
+        if (!show) {
+            hint.setVisibility(View.GONE);
+            return;
+        }
+        com.newtube.mobile.ui.meetune.MeeTune.showSwitchHint(this, hint, brand, findViewById(R.id.mobile_blur_target),
+                R.id.mobile_meetune_hint_close, () -> com.newtube.mobile.ui.meetune.MeeTune.open(this),
+                () -> com.newtube.mobile.ui.meetune.MeeTune.closeHomeHint(this));
     }
 
     /** GUTUBE(you page): Subscriptions and Downloads stay in Library while on the bottom bar too. */
@@ -4645,6 +4668,7 @@ public class MobileBrowseActivity extends MobileActivity
         com.newtube.mobile.update.GitHubAppUpdater.resumePendingInstall(this);
         mPreview.schedule();
         mTopBar.syncMark(this);
+        syncMeeTuneHint(); // MEETUNE
         mBottomNav.setLabelVisibilityMode(NavTabs.showLabels(this) // GUTUBE(nav labels)
                 ? BottomNavigationView.LABEL_VISIBILITY_LABELED : BottomNavigationView.LABEL_VISIBILITY_UNLABELED);
         // GUTUBE(top bar actions): sync top bar action buttons from customization
@@ -5242,6 +5266,7 @@ public class MobileBrowseActivity extends MobileActivity
             }
             mCurrentSectionId = section.getId();
             updateStrip();
+            syncMeeTuneHint();
             applyVideoLayout();
             paintCachedSnapshot(section.getId(), switched);
 

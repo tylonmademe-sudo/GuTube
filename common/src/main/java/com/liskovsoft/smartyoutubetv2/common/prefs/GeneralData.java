@@ -400,6 +400,11 @@ public class GeneralData implements ProfileChangeListener {
         setHistoryState(enabled ? HISTORY_ENABLED : HISTORY_AUTO);
     }
 
+    /** False for both "Don't save" choices. */
+    public boolean isHistorySaved() {
+        return mHistoryState != HISTORY_DISABLED;
+    }
+
     public int getHistoryState() {
         return mHistoryState;
     }

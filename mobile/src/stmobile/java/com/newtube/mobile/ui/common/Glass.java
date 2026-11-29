@@ -23,6 +23,12 @@ public final class Glass {
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean(KEY_LIQUID, on).apply();
     }
 
+    /** A top bar's frost tint: the page colour (black, or white in the light theme) at 70%, never washed out. */
+    public static int barTint(android.content.Context context) {
+        return (androidx.core.content.ContextCompat.getColor(context,
+                com.liskovsoft.smartyoutubetv2.tv.R.color.mobile_color_background) & 0xFFFFFF) | 0xB3000000;
+    }
+
     /** The Spotlight effect setting: disabled across whole app. */
     public static boolean isSpotlight(android.content.Context context) {
         return false;

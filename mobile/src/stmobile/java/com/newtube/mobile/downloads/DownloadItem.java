@@ -44,6 +44,9 @@ public final class DownloadItem {
     /** A part of the video only (issue #241): start and end in ms; both 0 = the whole video. */
     public volatile long clipStartMs;
     public volatile long clipEndMs;
+    /** MEETUNE: downloaded from MeeTune: listed on its Library's Downloads, not on MeeTube's. */
+    public volatile boolean song;
+    public transient volatile float bytesPerSec;
 
     public volatile int state = STATE_QUEUED;
     public volatile long bytesDone;
@@ -132,6 +135,14 @@ public final class DownloadItem {
         return state == STATE_PAUSED;
     }
 
+    /** Seconds left at the current rate, or -1 while it isn't known. */
+    public long secondsLeft() {
+        long total = bytesTotal;
+        float rate = bytesPerSec;
+        if (total <= 0 || rate < 1f || bytesDone >= total) return -1;
+        return (long) Math.ceil((total - bytesDone) / rate);
+    }
+
     /** 0..100, or -1 while the total is unknown. */
     public int progressPercent() {
         long total = bytesTotal;
@@ -166,6 +177,7 @@ public final class DownloadItem {
         json.putOpt("thumbPath", thumbPath);
         json.put("durationMs", durationMs);
         json.putOpt("error", error);
+        if (song) json.put("song", true);
         return json;
     }
 
@@ -186,6 +198,7 @@ public final class DownloadItem {
         item.thumbPath = optString(json, "thumbPath");
         item.durationMs = json.optLong("durationMs", 0);
         item.error = optString(json, "error");
+        item.song = json.optBoolean("song", false);
         return item;
     }
 

@@ -1210,6 +1210,19 @@ public class Media3PlayerController implements Player.Listener {
         }
     }
 
+    /** MEETUNE: MeeTune's Streaming quality on a song; a MeeTube video plays with no cap. */
+    public void setMaxAudioBitrate(int bitsPerSecond) {
+        if (mTrackAdapter != null) {
+            mTrackAdapter.setMaxAudioBitrate(bitsPerSecond);
+        }
+    }
+
+    /** MEETUNE: the audio track playing now, for the music player's format line. */
+    @Nullable
+    public Format getPlayingAudioFormat() {
+        return mPlayer != null ? mPlayer.getAudioFormat() : null;
+    }
+
     /**
      * NEWTUBE(bg-audio): disable/enable the VIDEO track type for true background audio-only
      * playback (see {@link Media3TrackAdapter#setVideoTrackDisabled}). Routed through the adapter
@@ -1306,6 +1319,9 @@ public class Media3PlayerController implements Player.Listener {
      */
     @Nullable
     private PlaybackParameters mHoldBase;
+    /** MEETUNE(automix): {@link #setTempoTrim}, 1 when off. */
+    private float mTempoTrim = 1f;
+    private boolean mExternalFade;
 
     /** The chosen speed - during a press-and-hold boost, the speed it returns to. */
     public float getSpeed() {
@@ -1325,15 +1341,40 @@ public class Media3PlayerController implements Player.Listener {
     }
 
     public void setSpeed(float speed) {
+        setSpeed(speed, true);
+    }
+
+    /**
+     * {@code remember} false: no speed-changed event, so the speed memory (global, per channel, per
+     * video) keeps the video speed while a MeeTune song plays at its own (issue #265).
+     */
+    public void setSpeed(float speed, boolean remember) {
         if (mPlayer != null && speed > 0) {
             if (mHoldBase != null) {
                 mHoldBase = withSpeed(mHoldBase, speed); // chosen mid-hold: the hold ends on it
             } else {
-                mPlayer.setPlaybackParameters(withSpeed(mPlayer.getPlaybackParameters(), speed));
+                mPlayer.setPlaybackParameters(withSpeed(mPlayer.getPlaybackParameters(), speed * mTempoTrim));
             }
 
-            mEventListener.onSpeedChanged(speed);
+            if (remember) {
+                mEventListener.onSpeedChanged(speed);
+            }
         }
+    }
+
+    /** MEETUNE(automix): temporarily trims tempo without persisting or firing speed-changed events. */
+    public void setTempoTrim(float trim) {
+        if (mPlayer == null || trim <= 0) {
+            return;
+        }
+        if (mHoldBase != null) {
+            mHoldBase = new PlaybackParameters(mHoldBase.speed / mTempoTrim * trim, mHoldBase.pitch);
+            mTempoTrim = trim;
+            return;
+        }
+        float base = mPlayer.getPlaybackParameters().speed / mTempoTrim;
+        mTempoTrim = trim;
+        mPlayer.setPlaybackParameters(withSpeed(mPlayer.getPlaybackParameters(), base * mTempoTrim));
     }
 
     /**
@@ -1404,6 +1445,27 @@ public class Media3PlayerController implements Player.Listener {
 
     public float getVolume() {
         return mPlayer != null ? mUserVolume : 1;
+    }
+
+    /** MEETUNE(crossfade): the player itself, for the position and speed a crossfade follows. */
+    @Nullable
+    public ExoPlayer getExoPlayer() {
+        return mPlayer;
+    }
+
+    /** MEETUNE(crossfade): the volume before any fade (the user's, times loudness), for the tail to match. */
+    public float getBaseVolume() {
+        return Math.min(mUserVolume, 1f) * mLoudnessGain;
+    }
+
+    public void setFadeGain(float gain) {
+        if (gain >= 1f && !mExternalFade) {
+            return;
+        }
+        mExternalFade = gain < 1f;
+        if (mPlayer != null) {
+            mPlayer.setVolume(getBaseVolume() * Math.max(0f, Math.min(1f, gain)));
+        }
     }
 
     /**

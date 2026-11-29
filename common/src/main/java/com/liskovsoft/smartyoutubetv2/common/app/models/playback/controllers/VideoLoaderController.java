@@ -1151,7 +1151,7 @@ public class VideoLoaderController extends BasePlayerController {
         }
 
         if ((shortsSwipe && playedWallMs() >= SHORTS_PREFETCH_AFTER_MS) || NextPrefetchPolicy.isDue(getPlayer().getDurationMs(),
-                getPlayer().getPositionMs(), getPlayer().getSpeed(), playedWallMs())) {
+                getPlayer().getPositionMs(), getPlayer().getSpeed(), playedWallMs(), prefetchLeadMs())) {
             // NEWTUBE(prepare-stash): once the next video's info lands, also pre-build its
             // MediaSource (the MPD XML gen+parse the open path would otherwise pay) - but ONLY
             // when the open dispatch below (processFormatInfo) would take the plain
@@ -1185,7 +1185,9 @@ public class VideoLoaderController extends BasePlayerController {
                 }
                 PlaybackView player = getPlayer();
                 if (player != null && formatInfo != null && wouldOpenPlainDash(formatInfo)) {
-                    player.prebuildNextSource(formatInfo, shortsSwipe);
+                    // MEETUNE: a MeeTune song (sOwnHistory) also loads the next song's opening, so it starts at once.
+                    player.prebuildNextSource(formatInfo, shortsSwipe || (VideoStateController.sOwnHistory != null
+                            && VideoStateController.sOwnHistory.test(currentVideo)));
                 }
                 if (currentVideo.belongsToShorts()) {
                     prefetchShortAfterNext();
@@ -1198,6 +1200,17 @@ public class VideoLoaderController extends BasePlayerController {
                         + " retry=" + (mNextPrefetchLedger.canRetry(generation, nextId) ? "y" : "n"));
             });
         }
+    }
+
+    /**
+     * MEETUNE(automix): a longer prefetch lead for this video, or 0 for the usual one. Automix analyzes the
+     * next song's opening before the crossfade, which the usual 20 s leaves no time for.
+     */
+    public static java.util.function.ToLongBiFunction<android.content.Context, Video> sPrefetchLeadMs;
+
+    private long prefetchLeadMs() {
+        java.util.function.ToLongBiFunction<android.content.Context, Video> lead = sPrefetchLeadMs;
+        return lead != null && getContext() != null && getVideo() != null ? lead.applyAsLong(getContext(), getVideo()) : 0;
     }
 
     /** The autoplay-next resolution itself; a seam so the deadline logic is testable offline. */

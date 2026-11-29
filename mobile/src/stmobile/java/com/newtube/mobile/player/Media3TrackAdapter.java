@@ -104,6 +104,13 @@ class Media3TrackAdapter {
         }
     }
 
+    /** MEETUNE: cap audio bitrate for MeeTune Streaming quality (Integer.MAX_VALUE = no cap). */
+    void setMaxAudioBitrate(int bitsPerSecond) {
+        if (mTrackSelector.getParameters().maxAudioBitrate != bitsPerSecond) {
+            mTrackSelector.setParameters(mTrackSelector.buildUponParameters().setMaxAudioBitrate(bitsPerSecond));
+        }
+    }
+
     void selectFormat(FormatItem formatItem) {
         if (formatItem == null) {
             return;

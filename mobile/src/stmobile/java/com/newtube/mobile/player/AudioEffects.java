@@ -52,11 +52,15 @@ public final class AudioEffects {
         setVolume(mVolume);
     }
 
+    private static int boostMb(float volume) {
+        return volume > 1f ? (int) Math.round(2000 * Math.log10(volume)) : 0;
+    }
+
     void setVolume(float volume) {
         mVolume = volume;
         if (mEnhancer != null) {
             try {
-                mEnhancer.setTargetGain(volume > 1f ? (int) Math.round(2000 * Math.log10(volume)) : 0);
+                mEnhancer.setTargetGain(boostMb(volume));
                 mEnhancer.setEnabled(volume > 1f);
             } catch (RuntimeException e) {
                 Log.w(TAG, "Can't apply volume boost: " + e);
@@ -182,6 +186,67 @@ public final class AudioEffects {
         }
         releaseEffects();
         mSessionId = 0;
+    }
+
+    /**
+     * MEETUNE(crossfade): the main player's equalizer and volume boost on the crossfade tail's own
+     * session (see {@link #tailSessionId}), released with it. Without them the outgoing song lost
+     * the curve at the handoff, a jump in loudness and tone right where the blend starts.
+     */
+    static void attachTail(Context context, androidx.media3.exoplayer.ExoPlayer tail) {
+        AudioEffects current = sCurrent;
+        int sessionId = tail.getAudioSessionId();
+        if (current == null || sessionId <= 0) {
+            return;
+        }
+        Equalizer equalizer = null;
+        LoudnessEnhancer enhancer = null;
+        if (AudioPreferences.isEqualizerEnabled(context)) {
+            try {
+                equalizer = new Equalizer(0, sessionId);
+                applyEqualizer(context, equalizer, true);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Tail equalizer unavailable: " + e);
+            }
+        }
+        if (current.mVolume > 1f) {
+            try {
+                enhancer = new LoudnessEnhancer(sessionId);
+                enhancer.setTargetGain(boostMb(current.mVolume));
+                enhancer.setEnabled(true);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Tail volume boost unavailable: " + e);
+            }
+        }
+        Equalizer eq = equalizer;
+        LoudnessEnhancer boost = enhancer;
+        tail.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+            @Override
+            public void onPlayerReleased(@androidx.annotation.NonNull EventTime eventTime) {
+                releaseEqualizer(eq);
+                if (boost != null) {
+                    try {
+                        boost.release();
+                    } catch (RuntimeException e) {
+                        Log.w(TAG, "Can't release tail volume boost: " + e);
+                    }
+                }
+            }
+        });
+    }
+
+    /**
+     * The session the crossfade's tail (the outgoing song's ending) plays on: the main one, so the
+     * phone's Dolby keeps shaping it through the blend; 0 (its own) while the equalizer or the volume
+     * boost is working, as two players on one session make the platform rebuild that chain as the
+     * tail comes and goes (Prism measured it with its equalizer).
+     */
+    static int tailSessionId(Context context) {
+        AudioEffects current = sCurrent;
+        if (current == null || AudioPreferences.isEqualizerEnabled(context) || current.mVolume > 1f) {
+            return 0;
+        }
+        return current.mSessionId;
     }
 
     private void releaseEffects() {

@@ -614,10 +614,15 @@ public class VideoStateController extends BasePlayerController {
         }
     }
 
+    /** MEETUNE: songs MeeTune plays keep their own history (on the phone), never YouTube's. */
+    @androidx.annotation.Nullable
+    public static java.util.function.Predicate<Video> sOwnHistory;
+
     private void updateHistory() {
         Video video = getVideo();
 
         if (video == null || mIncognito || getPlayer() == null || !getPlayer().containsMedia()
+                || (sOwnHistory != null && sOwnHistory.test(video))
                 || (video.isRemote && getRemoteControlData().isRemoteHistoryDisabled())
                 || getGeneralData().getHistoryState() == GeneralData.HISTORY_DISABLED) {
             return;
@@ -692,8 +697,13 @@ public class VideoStateController extends BasePlayerController {
         // switches (Media3PlayerController). The inherited formula halved every track, and the
         // Shorts halving on top had no YouTube counterpart (issue #15).
         // GUTUBE(issue #177): the phone player applies values above 1 through its audio effect.
-        getPlayer().setVolume(getPlayerData().getPlayerVolume());
+        Float own = sOwnVolume != null ? sOwnVolume.apply(getContext(), getVideo()) : null;
+        getPlayer().setVolume(own != null ? own : getPlayerData().getPlayerVolume());
     }
+
+    /** MEETUNE: a MeeTune song plays at MeeTune's own volume (null: MeeTube's Player volume). */
+    @androidx.annotation.Nullable
+    public static java.util.function.BiFunction<android.content.Context, Video, Float> sOwnVolume;
 
     private void restorePitch() {
         if (getPlayer() == null) {

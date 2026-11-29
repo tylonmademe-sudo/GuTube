@@ -468,6 +468,9 @@
     <string name="mobile_cast_direct_incompatible">This video can\'t be direct-cast (no format the TV can play)</string>
     <string name="mobile_cast_direct_load_failed">Couldn\'t prepare this video for direct cast</string>
     <string name="mobile_cast_direct_no_wifi">Direct cast needs the phone and TV on the same Wi-Fi</string>
+    <string name="mobile_cast_car">Car</string>
+    <string name="mobile_cast_car_subtitle">GuTube Music carries on in the car</string>
+    <string name="mobile_cast_car_playing">Playing in the car</string>
     <string name="mobile_cast_link_code">Link with TV code</string>
     <string name="mobile_cast_link_code_subtitle">Works with YouTube and GuTube TV / SmartTube TV</string>
     <string name="mobile_cast_code_hint">12-digit code</string>
@@ -567,6 +570,7 @@
     <string name="mobile_download_state_queued">Waiting to download</string>
     <string name="mobile_download_state_downloading">Downloading · %1$d%% · %2$s of %3$s</string>
     <string name="mobile_download_state_downloading_bytes">Downloading · %1$s</string>
+    <string name="mobile_download_time_left">%1$s left</string>
     <string name="mobile_download_state_processing">Finishing…</string>
     <string name="mobile_download_error_generic">Download failed. Tap to retry.</string>
     <string name="mobile_download_error_link">Download link expired. Tap to retry.</string>

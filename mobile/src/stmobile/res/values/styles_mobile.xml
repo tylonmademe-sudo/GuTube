@@ -26,6 +26,10 @@
     <style name="Theme.NewTube" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="android:fontFamily">@font/roboto</item>
         <item name="fontFamily">@font/roboto</item>
+        <!-- MEETUBE(font): Settings > Customization > Font swaps these (AppFont). -->
+        <item name="appFontRegular">sans-serif</item>
+        <item name="appFontMedium">sans-serif-medium</item>
+        <item name="appFontBlack">sans-serif-black</item>
         <!-- GUTUBE(scrollbars): no scroll bar at the side of anything, sheets and dialogs included
              (screens also turn them off at runtime: BounceOverscroll). -->
         <item name="android:scrollViewStyle">@style/Widget.GuTube.NoScrollbars.ScrollView</item>
@@ -792,6 +796,50 @@
         <item name="android:shadowDx">0</item>
         <item name="android:shadowDy">1</item>
         <item name="android:shadowRadius">3</item>
+    </style>
+
+    <!-- MEETUBE(font): the picked font, over every screen's theme (ui.common.AppFont). -->
+    <style name="ThemeOverlay.MeeTube.Font.GoogleSans" parent="">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:useLocalePreferredLineHeightForMinimum" tools:targetApi="35">false</item>
+        <item name="android:fontFamily">@font/app_google_sans</item>
+        <item name="fontFamily">@font/app_google_sans</item>
+        <item name="appFontRegular">@font/app_google_sans</item>
+        <item name="appFontMedium">@font/app_google_sans_medium</item>
+        <item name="appFontBlack">@font/app_google_sans_black</item>
+    </style>
+    <style name="ThemeOverlay.MeeTube.Font.Minecraft" parent="">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:useLocalePreferredLineHeightForMinimum" tools:targetApi="35">false</item>
+        <item name="android:fontFamily">@font/app_minecraft</item>
+        <item name="fontFamily">@font/app_minecraft</item>
+        <item name="appFontRegular">@font/app_minecraft</item>
+        <item name="appFontMedium">@font/app_minecraft</item>
+        <item name="appFontBlack">@font/app_minecraft_black</item>
+    </style>
+    <style name="ThemeOverlay.MeeTube.Font.Vazirmatn" parent="">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:useLocalePreferredLineHeightForMinimum" tools:targetApi="35">false</item>
+        <item name="android:fontFamily">@font/app_vazirmatn</item>
+        <item name="fontFamily">@font/app_vazirmatn</item>
+        <item name="appFontRegular">@font/app_vazirmatn</item>
+        <item name="appFontMedium">@font/app_vazirmatn</item>
+        <item name="appFontBlack">@font/app_vazirmatn</item>
+    </style>
+    <style name="ThemeOverlay.MeeTube.Font.Custom" parent="">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:useLocalePreferredLineHeightForMinimum" tools:targetApi="35">false</item>
+        <item name="android:fontFamily">meetube-custom</item>
+        <item name="fontFamily">meetube-custom</item>
+        <item name="appFontRegular">meetube-custom</item>
+        <item name="appFontMedium">meetube-custom</item>
+        <item name="appFontBlack">meetube-custom-black</item>
+    </style>
+    <!-- MEETUBE(android auto, issue #253): the car's own theme, read only by the car host. -->
+    <style name="Theme.MeeTube.Car" parent="">
+        <item name="android:colorPrimary">@color/meetune_accent</item>
+        <item name="android:colorPrimaryDark">#FF121212</item>
+        <item name="android:colorAccent">@color/meetune_accent</item>
     </style>
 
 </resources>

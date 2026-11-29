@@ -1,0 +1,590 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MEETUNE: the music look of the player (MeeTunePlayerSkin), over the whole watch page while a
+     MeeTune song plays: centered art with top/bottom mirrored blur reflections, and a compact
+     frosted-glass control card floating above the navigation bar. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/meetune_player"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF141414"
+    android:clickable="true"
+    android:focusable="false"
+    android:visibility="gone">
+
+    <!-- What the glass buttons frost: the blurred art, its scrim, mirrored reflections and the art. -->
+    <com.newtube.mobile.ui.common.GlassSource
+        android:id="@+id/meetune_player_source"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <ImageView
+            android:id="@+id/meetune_player_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+
+        <!-- Adaptive per-edge deep scrim grounding the top floating buttons and bottom card. -->
+        <View
+            android:id="@+id/meetune_player_scrim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="1"
+            android:background="@drawable/meetune_ambient_blend" />
+
+        <!-- Edge-to-edge adaptive cover art with 8-stop smoothstep top/bottom dissolve. -->
+        <view
+            class="com.newtube.mobile.ui.playback.MeeTunePlayerSkin$FadeImage"
+            android:id="@+id/meetune_player_art"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:adjustViewBounds="true"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+
+    </com.newtube.mobile.ui.common.GlassSource>
+
+    <!-- The song's moving cover (MeeTuneCanvas), muted and looping over the still one; the skin
+         keeps it on the cover's place, size and motion every frame. -->
+    <view
+        class="com.newtube.mobile.ui.playback.MeeTunePlayerSkin$FadeFrame"
+        android:id="@+id/meetune_player_canvas"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:alpha="0"
+        android:visibility="gone">
+
+        <androidx.media3.ui.PlayerView
+            android:id="@+id/meetune_player_canvas_video"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:resize_mode="zoom"
+            app:shutter_background_color="@android:color/transparent"
+            app:surface_type="texture_view"
+            app:use_controller="false" />
+
+    </view>
+
+    <!-- Top-right floating More menu button. -->
+
+    <com.newtube.mobile.ui.common.GlassView
+        android:id="@+id/meetune_player_more_glass"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="18dp"
+        android:layout_marginTop="16dp"
+        android:elevation="12dp"
+        app:glassCornerRadius="999dp"
+        app:glassLiquid="?attr/gutubeNavLiquid"
+        app:glassStrokeColor="?attr/gutubeNavStrokeColor"
+        app:glassStrokeWidth="?attr/gutubeNavStrokeWidth"
+        app:glassTint="?attr/gutubeNavTint">
+
+        <ImageView
+            android:id="@+id/meetune_player_more"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/meetune_more"
+            android:padding="10dp"
+            android:src="@drawable/ic_mobile_more_vert"
+            android:tint="#E6FFFFFF" />
+
+    </com.newtube.mobile.ui.common.GlassView>
+
+    <!-- The queue page's way back to the player. -->
+    <ImageView
+        android:id="@+id/meetune_player_queue_close"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="18dp"
+        android:layout_marginTop="16dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/meetune_queue_close"
+        android:padding="9dp"
+        android:rotation="90"
+        android:src="@drawable/ic_chevron_right"
+        android:tint="@android:color/white"
+        android:visibility="gone" />
+
+    <!-- Lyrics: the song small at the top, the synced lines under it down to the controls (or the
+         whole page, a tap on the lines away). -->
+    <LinearLayout
+        android:id="@+id/meetune_player_lyrics_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/meetune_player_head"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="22dp">
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                app:cardBackgroundColor="#33FFFFFF"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <ImageView
+                    android:id="@+id/meetune_player_head_art"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop" />
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/meetune_player_head_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="?attr/appFontMedium"
+                    android:singleLine="true"
+                    android:textColor="@android:color/white"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/meetune_player_head_artist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:textColor="#B3FFFFFF"
+                    android:textSize="15sp" />
+
+                <include
+                    layout="@layout/meetune_karaoke_chip"
+                    android:theme="@style/ThemeOverlay.NewTube.PlayerChrome" />
+
+            </LinearLayout>
+
+            <com.newtube.mobile.ui.common.GlassView
+                android:id="@+id/meetune_player_head_like_glass"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="12dp"
+                android:elevation="12dp"
+                app:glassCornerRadius="999dp"
+                app:glassLiquid="?attr/gutubeNavLiquid"
+                app:glassStrokeColor="?attr/gutubeNavStrokeColor"
+                app:glassStrokeWidth="?attr/gutubeNavStrokeWidth"
+                app:glassTint="?attr/gutubeNavTint">
+
+                <ImageView
+                    android:id="@+id/meetune_player_head_like"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/meetune_like"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_meetune_heart" />
+
+            </com.newtube.mobile.ui.common.GlassView>
+
+            <com.newtube.mobile.ui.common.GlassView
+                android:id="@+id/meetune_player_head_more_glass"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="14dp"
+                android:elevation="12dp"
+                app:glassCornerRadius="999dp"
+                app:glassLiquid="?attr/gutubeNavLiquid"
+                app:glassStrokeColor="?attr/gutubeNavStrokeColor"
+                app:glassStrokeWidth="?attr/gutubeNavStrokeWidth"
+                app:glassTint="?attr/gutubeNavTint">
+
+                <ImageView
+                    android:id="@+id/meetune_player_head_more"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/meetune_more"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_mobile_more_vert"
+                    android:tint="@android:color/white" />
+
+            </com.newtube.mobile.ui.common.GlassView>
+
+        </LinearLayout>
+
+        <view
+            class="com.newtube.mobile.ui.playback.MeeTunePlayerSkin$LyricsScroll"
+            android:id="@+id/meetune_player_lyrics_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fadingEdgeLength="64dp"
+            android:overScrollMode="never"
+            android:requiresFadingEdge="vertical"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/meetune_player_lyrics_lines"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="22dp"
+                android:paddingTop="28dp"
+                android:paddingBottom="28dp" />
+
+        </view>
+
+        <!-- Queue: the song small at the top as on Lyrics, then what plays now and next. -->
+        <LinearLayout
+            android:id="@+id/meetune_player_queue_page"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:textStyle="bold"
+                android:paddingHorizontal="22dp"
+                android:text="@string/meetune_queue_title"
+                android:textColor="@android:color/white"
+                android:textSize="22sp" />
+
+            <com.newtube.mobile.ui.common.GlassView
+                android:id="@+id/meetune_player_queue_search_glass"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="22dp"
+                android:layout_marginTop="10dp"
+                android:elevation="12dp"
+                app:glassCornerRadius="20dp"
+                app:glassLiquid="?attr/gutubeNavLiquid"
+                app:glassStrokeColor="?attr/gutubeNavStrokeColor"
+                app:glassStrokeWidth="?attr/gutubeNavStrokeWidth"
+                app:glassTint="?attr/gutubeNavTint">
+
+                <EditText
+                    android:id="@+id/meetune_player_queue_search"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@null"
+                    android:drawableStart="@drawable/ic_mobile_search"
+                    android:drawablePadding="10dp"
+                    android:drawableTint="#B3FFFFFF"
+                    android:hint="@string/meetune_queue_search"
+                    android:imeOptions="actionSearch"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:paddingHorizontal="14dp"
+                    android:singleLine="true"
+                    android:textColor="@android:color/white"
+                    android:textColorHint="#99FFFFFF"
+                    android:textSize="14sp" />
+
+            </com.newtube.mobile.ui.common.GlassView>
+
+            <view
+                class="com.newtube.mobile.ui.playback.MeeTunePlayerSkin$QueueList"
+                android:id="@+id/meetune_player_queue_list"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginTop="8dp"
+                android:fadingEdgeLength="40dp"
+                android:overScrollMode="never"
+                android:clipToPadding="false"
+                android:requiresFadingEdge="vertical" />
+
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <!-- Sleek compact Liquid Glass player card floating above the bottom system navigation bar. -->
+    <com.newtube.mobile.ui.common.GlassView
+        android:id="@+id/meetune_player_controls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="12dp"
+        android:elevation="16dp"
+        app:glassCornerRadius="28dp"
+        app:glassLiquid="?attr/gutubeNavLiquid"
+        app:glassStrokeColor="?attr/gutubeNavStrokeColor"
+        app:glassStrokeWidth="?attr/gutubeNavStrokeWidth"
+        app:glassTint="?attr/gutubeNavTint">
+
+        <com.newtube.mobile.ui.playback.PlayerSpotlightFrame
+            android:id="@+id/meetune_player_spotlight"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+        <LinearLayout
+            android:id="@+id/meetune_player_controls_inner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="16dp">
+
+        <TextView
+            android:id="@+id/meetune_player_format_space"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:text=" "
+            android:visibility="invisible" />
+
+        <!-- MEETUNE(smooth switch): once, after the first eased skip, until its X closes it. -->
+        <com.newtube.mobile.ui.common.GlassView
+            android:id="@+id/meetune_player_smooth_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:visibility="gone"
+            app:glassCornerRadius="20dp"
+            app:glassLiquid="false"
+            app:glassOnGlass="true"
+            app:glassTint="#1FFFFFFF">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="40dp"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="4dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:paddingVertical="6dp"
+                    android:text="@string/meetune_smooth_switch_hint"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="13sp" />
+
+                <ImageView
+                    android:id="@+id/meetune_player_smooth_hint_close"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@android:string/cancel"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_sheet_close"
+                    app:tint="#FFFFFFFF" />
+
+            </LinearLayout>
+
+        </com.newtube.mobile.ui.common.GlassView>
+
+        <!-- Centered title & artist with balanced horizontal padding. -->
+        <LinearLayout
+            android:id="@+id/meetune_player_title_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="12dp">
+
+            <TextView
+                android:id="@+id/meetune_player_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="marquee"
+                android:fadingEdgeLength="20dp"
+                android:fontFamily="?attr/appFontMedium"
+                android:gravity="center"
+                android:marqueeRepeatLimit="marquee_forever"
+                android:requiresFadingEdge="horizontal"
+                android:singleLine="true"
+                android:textColor="@android:color/white"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/meetune_player_artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="#B3FFFFFF"
+                android:textSize="14sp" />
+
+            <include
+                layout="@layout/meetune_karaoke_chip"
+                android:theme="@style/ThemeOverlay.NewTube.PlayerChrome" />
+
+        </LinearLayout>
+
+        <view
+            class="com.newtube.mobile.ui.playback.MeeTunePlayerSkin$GlowSeek"
+            android:id="@+id/meetune_player_seek"
+            android:layout_width="match_parent"
+            android:layout_height="22dp"
+            android:layout_marginTop="10dp"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:progressDrawable="@drawable/meetune_seek"
+            android:splitTrack="false"
+            android:thumb="@android:color/transparent" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/meetune_player_elapsed"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:textColor="#99FFFFFF"
+                android:textSize="11.5sp" />
+
+            <TextView
+                android:id="@+id/meetune_player_remaining"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:gravity="end"
+                android:textColor="#99FFFFFF"
+                android:textSize="11.5sp" />
+
+        </LinearLayout>
+
+        <!-- Single compact 5-button transport row: Mode, Previous, Play/Pause, Next, Mute. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/meetune_player_mode"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/meetune_mode_autoplay"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_meetune_autoplay"
+                    android:tint="#B3FFFFFF" />
+
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/meetune_player_previous"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/meetune_back"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_player_previous"
+                    android:tint="#FFFFFFFF" />
+
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/meetune_player_play"
+                    android:layout_width="54dp"
+                    android:layout_height="54dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/meetune_play"
+                    android:padding="13dp"
+                    android:src="@drawable/ic_player_pause"
+                    android:tint="#FFFFFFFF" />
+
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/meetune_player_next"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/meetune_queue"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_player_next"
+                    android:tint="#FFFFFFFF" />
+
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/meetune_player_mute"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/mobile_shorts_mute"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_player_volume_up"
+                    android:tint="#B3FFFFFF" />
+
+            </FrameLayout>
+
+        </LinearLayout>
+
+        </LinearLayout>
+
+        </com.newtube.mobile.ui.playback.PlayerSpotlightFrame>
+
+    </com.newtube.mobile.ui.common.GlassView>
+
+</FrameLayout>

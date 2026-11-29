@@ -78,6 +78,7 @@ public final class AccountsSheet {
             addAccountRow(activity, list, account, () -> {
                 sheet.dismiss();
                 AccountSelectionPresenter.instance(activity).selectAccount(account);
+                com.newtube.mobile.ui.meetune.MeeTune.notifyAccountChanged();
                 onAccountsChanged.run();
             });
         }
@@ -85,6 +86,7 @@ public final class AccountsSheet {
         addSignedOutRow(activity, list, selected == null, () -> {
             sheet.dismiss();
             AccountSelectionPresenter.instance(activity).selectAccount(null);
+            com.newtube.mobile.ui.meetune.MeeTune.notifyAccountChanged();
             onAccountsChanged.run();
         });
 

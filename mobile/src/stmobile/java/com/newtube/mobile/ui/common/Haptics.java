@@ -106,6 +106,10 @@ public final class Haptics {
         }
     }
 
+    public static void loaded(@Nullable View view) {
+        click(view);
+    }
+
     /** A snap into a resting place, or an action taking effect (like, dislike). */
     public static void click(@Nullable View view) {
         if (view != null && isOn(view.getContext()) && SystemClock.uptimeMillis() - sLastTapAt > TAP_GUARD_MS) {

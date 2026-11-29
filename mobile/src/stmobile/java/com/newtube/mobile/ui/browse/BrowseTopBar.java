@@ -29,8 +29,7 @@ final class BrowseTopBar {
         if (mBack != null) {
             mBack.setOnClickListener(v -> onBack.run());
         }
-        // GUTUBE(quotes): on a tab the brand pill shows a quote; on a sub-screen it goes back.
-        QuoteCard quote = new QuoteCard(activity);
+        // MEETUNE: on a tab the brand pill opens MeeTune; on a sub-screen it goes back.
         View brandBar = activity.findViewById(R.id.mobile_brand_glass);
         if (brandBar != null) {
             brandBar.setOnClickListener(v -> {
@@ -38,7 +37,7 @@ final class BrowseTopBar {
                     onBack.run();
                 } else {
                     com.newtube.mobile.ui.common.Motion.nudge(v);
-                    quote.show();
+                    com.newtube.mobile.ui.meetune.MeeTune.open(activity);
                 }
             });
             // GUTUBE(greeting): held, on a tab or a sub-screen, it greets with three shortcuts.
