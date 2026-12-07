@@ -1,7 +1,12 @@
 package com.newtube.mobile.ui.common;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 
+import androidx.annotation.Nullable;
+
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -19,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Process-wide stale-while-revalidate snapshots of the feed grids, keyed by section id.
@@ -44,6 +50,7 @@ public final class FeedCache {
     /** Disk cap: a couple of screenfuls — enough to kill the skeleton, cheap to parse. */
     private static final int MAX_PERSISTED_PER_SECTION = 40;
     private static final String SNAPSHOT_DIR = "feed_snapshots";
+    private static final Object LOCK = new Object();
     private static final Map<Integer, List<Video>> sSnapshots = new HashMap<>();
     /**
      * Video.group is a WeakReference (upstream memory-leak fix) and the adapter holds only
@@ -60,17 +67,47 @@ public final class FeedCache {
     private static final Set<Integer> sFromLastSession = new HashSet<>();
     /** One disk attempt per section per process — a missing/corrupt file shouldn't be re-read. */
     private static final Set<Integer> sDiskRestoreTried = new HashSet<>();
+    /** Sections whose async disk restore is currently queued or running on {@link #DISK_IO}. */
+    private static final Set<Integer> sRestorePending = new HashSet<>();
+    /** Pending callbacks waiting for an in-flight async restore of a section. */
+    private static final Map<Integer, List<Consumer<List<Video>>>> sRestoreCallbacks = new HashMap<>();
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    /** Incremented on clear() so in-flight disk reads/writes from a prior account cannot commit. */
+    private static long sGeneration;
+    /** Per-section put() generation so a slower disk restore cannot overwrite a newer put(). */
+    private static final Map<Integer, Long> sSectionPutGeneration = new HashMap<>();
     private static volatile Context sAppContext;
+    @androidx.annotation.VisibleForTesting
+    static volatile Runnable sBeforeDiskReadForTest;
+    @androidx.annotation.VisibleForTesting
+    static volatile java.util.function.IntConsumer sOnSectionReadForTest;
 
     private FeedCache() {
     }
 
-    /** Call once from Application.onCreate — the disk layer needs a context for filesDir. */
-    public static void init(Context context) {
-        sAppContext = context.getApplicationContext();
+    /** Current cache generation; incremented on every {@link #clear()}. */
+    public static long generation() {
+        synchronized (LOCK) {
+            return sGeneration;
+        }
     }
 
-    public static synchronized void put(int sectionId, List<Video> videos) {
+    /** Call once from Application.onCreate — the disk layer needs a context for filesDir. */
+    public static void init(Context context) {
+        if (context == null) {
+            return;
+        }
+        Context app = context.getApplicationContext();
+        final Context resolved = app != null ? app : context;
+        final long gen;
+        synchronized (LOCK) {
+            sAppContext = resolved;
+            gen = sGeneration;
+        }
+        DISK_IO.execute(() -> prewarmSnapshots(resolved, gen));
+    }
+
+    public static void put(int sectionId, List<Video> videos) {
         if (videos == null || videos.isEmpty()) {
             return;
         }
@@ -80,8 +117,6 @@ public final class FeedCache {
         // presenter's tail carried on from where the reader had been. The snapshot holds the same
         // Video objects the grid already holds; only the disk copy stays small (persist()).
         List<Video> snapshot = new ArrayList<>(videos);
-        sSnapshots.put(sectionId, snapshot);
-        sFromLastSession.remove(sectionId);
 
         // Identity set: a deep feed has hundreds of cards over dozens of shelves, and this runs on
         // the main thread after every grid update.
@@ -93,36 +128,148 @@ public final class FeedCache {
                 groups.add(group);
             }
         }
-        sSnapshotGroups.put(sectionId, groups);
+        synchronized (LOCK) {
+            sSnapshots.put(sectionId, snapshot);
+            sFromLastSession.remove(sectionId);
+            sSnapshotGroups.put(sectionId, groups);
+            sSectionPutGeneration.merge(sectionId, 1L, Long::sum);
+        }
     }
 
     /** Snapshot copy, or null when the section was never loaded this process. */
-    public static synchronized List<Video> get(int sectionId) {
-        List<Video> cached = sSnapshots.get(sectionId);
-        return cached == null ? null : new ArrayList<>(cached);
+    public static List<Video> get(int sectionId) {
+        synchronized (LOCK) {
+            List<Video> cached = sSnapshots.get(sectionId);
+            return cached == null ? null : new ArrayList<>(cached);
+        }
     }
 
     /**
-     * Like {@link #get} but falls through to the persisted snapshot on the first in-memory
-     * miss (the cold-start path). The restored list is cached in memory so section switches
-     * before the refetch lands don't re-read disk, and it is display-only (see class doc).
+     * Like {@link #get} but schedules an asynchronous persisted-snapshot restore on {@link #DISK_IO}
+     * on the first in-memory miss without blocking the calling thread or holding the cache lock
+     * during disk I/O. If pre-warmed (or once the async restore completes), returns a copy.
      */
-    public static synchronized List<Video> getOrRestore(int sectionId) {
-        List<Video> cached = sSnapshots.get(sectionId);
-        if (cached != null) {
-            return new ArrayList<>(cached);
+    public static List<Video> getOrRestore(int sectionId) {
+        return getOrRestore(sectionId, null);
+    }
+
+    /**
+     * Like {@link #getOrRestore(int)}, plus an optional {@code onRestored} callback invoked on the
+     * main thread if and when an asynchronous disk restore completes for {@code sectionId}. When a
+     * snapshot is already in memory, it is returned synchronously and {@code onRestored} is not
+     * invoked.
+     */
+    @Nullable
+    public static List<Video> getOrRestore(int sectionId, @Nullable Consumer<List<Video>> onRestored) {
+        final Context context;
+        final long gen;
+        final long putGen;
+        final boolean startRestore;
+        synchronized (LOCK) {
+            List<Video> cached = sSnapshots.get(sectionId);
+            if (cached != null) {
+                return new ArrayList<>(cached);
+            }
+            context = sAppContext;
+            if (context == null) {
+                return null;
+            }
+            if (sDiskRestoreTried.add(sectionId)) {
+                sRestorePending.add(sectionId);
+                if (onRestored != null) {
+                    sRestoreCallbacks.computeIfAbsent(sectionId, k -> new ArrayList<>()).add(onRestored);
+                }
+                gen = sGeneration;
+                putGen = sSectionPutGeneration.getOrDefault(sectionId, 0L);
+                startRestore = true;
+            } else {
+                if (onRestored != null && sRestorePending.contains(sectionId)) {
+                    sRestoreCallbacks.computeIfAbsent(sectionId, k -> new ArrayList<>()).add(onRestored);
+                }
+                return null;
+            }
         }
-        if (sAppContext == null || !sDiskRestoreTried.add(sectionId)) {
-            return null;
+        if (startRestore) {
+            DISK_IO.execute(() -> restoreSectionAsync(context, sectionId, gen, putGen));
         }
-        List<Video> restored = readSnapshotFile(sectionId);
-        if (restored == null || restored.isEmpty()) {
-            return null;
+        return null;
+    }
+
+    private static void prewarmSnapshots(Context context, long gen) {
+        File dir = snapshotDir(context);
+        File homeFile = new File(dir, MediaGroup.TYPE_HOME + ".snap");
+        if (homeFile.isFile()) {
+            prewarmSectionFile(context, MediaGroup.TYPE_HOME, gen);
         }
-        sSnapshots.put(sectionId, restored);
-        sFromLastSession.add(sectionId);
-        Log.d(TAG, "Restored %s videos from disk for section %s", restored.size(), sectionId);
-        return new ArrayList<>(restored);
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File file : files) {
+            String name = file.getName();
+            if (!name.endsWith(".snap")) {
+                continue;
+            }
+            int sectionId;
+            try {
+                sectionId = Integer.parseInt(name.substring(0, name.length() - 5));
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            if (sectionId == MediaGroup.TYPE_HOME) {
+                continue;
+            }
+            prewarmSectionFile(context, sectionId, gen);
+        }
+    }
+
+    private static void prewarmSectionFile(Context context, int sectionId, long gen) {
+        final long putGen;
+        synchronized (LOCK) {
+            if (sGeneration != gen || sSnapshots.containsKey(sectionId) || !sDiskRestoreTried.add(sectionId)) {
+                return;
+            }
+            sRestorePending.add(sectionId);
+            putGen = sSectionPutGeneration.getOrDefault(sectionId, 0L);
+        }
+        restoreSectionAsync(context, sectionId, gen, putGen);
+    }
+
+    private static void restoreSectionAsync(Context context, int sectionId, long gen, long putGen) {
+        synchronized (LOCK) {
+            if (sGeneration != gen
+                    || sSectionPutGeneration.getOrDefault(sectionId, 0L) != putGen
+                    || sSnapshots.containsKey(sectionId)) {
+                sRestorePending.remove(sectionId);
+                sRestoreCallbacks.remove(sectionId);
+                return;
+            }
+        }
+        List<Video> restored = readSnapshotFile(context, sectionId);
+        final List<Consumer<List<Video>>> callbacks;
+        synchronized (LOCK) {
+            sRestorePending.remove(sectionId);
+            callbacks = sRestoreCallbacks.remove(sectionId);
+            if (restored == null || restored.isEmpty()
+                    || sGeneration != gen
+                    || sSectionPutGeneration.getOrDefault(sectionId, 0L) != putGen
+                    || sSnapshots.containsKey(sectionId)) {
+                return;
+            }
+            sSnapshots.put(sectionId, restored);
+            sFromLastSession.add(sectionId);
+            Log.d(TAG, "Restored %s videos from disk for section %s", restored.size(), sectionId);
+        }
+        if (callbacks != null && !callbacks.isEmpty()) {
+            MAIN_HANDLER.post(() -> {
+                if (generation() != gen) {
+                    return;
+                }
+                for (Consumer<List<Video>> cb : callbacks) {
+                    cb.accept(new ArrayList<>(restored));
+                }
+            });
+        }
     }
 
     /**
@@ -131,12 +278,23 @@ public final class FeedCache {
      * Serialization runs on a background thread; Video field reads are racy in theory but
      * benign (plain strings/ints, and the videos are no longer being mutated by a load).
      */
+    private static final java.util.concurrent.ExecutorService DISK_IO =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "FeedSnapshotIO");
+                t.setDaemon(true);
+                return t;
+            });
+
     public static void persist() {
-        if (sAppContext == null) {
-            return;
-        }
+        final Context context;
+        final long gen;
         final Map<Integer, List<Video>> work = new HashMap<>();
-        synchronized (FeedCache.class) {
+        synchronized (LOCK) {
+            context = sAppContext;
+            if (context == null) {
+                return;
+            }
+            gen = sGeneration;
             for (Map.Entry<Integer, List<Video>> entry : sSnapshots.entrySet()) {
                 List<Video> videos = entry.getValue();
                 int count = Math.min(videos.size(), MAX_PERSISTED_PER_SECTION);
@@ -146,13 +304,16 @@ public final class FeedCache {
         if (work.isEmpty()) {
             return;
         }
-        Thread writer = new Thread(() -> {
+        DISK_IO.execute(() -> {
             for (Map.Entry<Integer, List<Video>> entry : work.entrySet()) {
-                writeSnapshotFile(entry.getKey(), entry.getValue());
+                synchronized (LOCK) {
+                    if (sGeneration != gen) {
+                        return;
+                    }
+                }
+                writeSnapshotFile(context, entry.getKey(), entry.getValue());
             }
-        }, "FeedSnapshotWriter");
-        writer.setDaemon(true);
-        writer.start();
+        });
     }
 
     /**
@@ -161,21 +322,46 @@ public final class FeedCache {
      * then replaced by the fresh feed in one cut a moment later, which read as a glitch (owner,
      * 2026-09-30). They stay the fallback when that first load fails.
      */
-    public static synchronized boolean isFromLastSession(int sectionId) {
-        return sFromLastSession.contains(sectionId);
+    public static boolean isFromLastSession(int sectionId) {
+        synchronized (LOCK) {
+            return sFromLastSession.contains(sectionId);
+        }
+    }
+
+    /**
+     * Releases in-memory snapshot caches under OS memory pressure without deleting persisted disk
+     * snapshots (so fallback / cold-start restore stays intact).
+     */
+    public static void trimMemory(int level) {
+        synchronized (LOCK) {
+            sSnapshotGroups.clear();
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
+                sSnapshots.clear();
+                return;
+            }
+            sSnapshots.entrySet().removeIf(
+                    e -> e.getKey() != com.liskovsoft.mediaserviceinterfaces.data.MediaGroup.TYPE_HOME);
+        }
     }
 
     /** Drops everything - call when the signed-in account changes (feeds are per-account). */
-    public static synchronized void clear() {
-        sSnapshots.clear();
-        sFromLastSession.clear();
-        sSnapshotGroups.clear();
-        sDiskRestoreTried.clear();
-        final Context context = sAppContext;
+    public static void clear() {
+        final Context context;
+        synchronized (LOCK) {
+            sGeneration++;
+            sSnapshots.clear();
+            sFromLastSession.clear();
+            sSnapshotGroups.clear();
+            sDiskRestoreTried.clear();
+            sRestorePending.clear();
+            sRestoreCallbacks.clear();
+            sSectionPutGeneration.clear();
+            context = sAppContext;
+        }
         if (context == null) {
             return;
         }
-        Thread cleaner = new Thread(() -> {
+        DISK_IO.execute(() -> {
             File[] files = snapshotDir(context).listFiles();
             if (files != null) {
                 for (File file : files) {
@@ -183,13 +369,10 @@ public final class FeedCache {
                     file.delete();
                 }
             }
-        }, "FeedSnapshotCleaner");
-        cleaner.setDaemon(true);
-        cleaner.start();
+        });
     }
 
-    private static void writeSnapshotFile(int sectionId, List<Video> videos) {
-        Context context = sAppContext;
+    private static void writeSnapshotFile(Context context, int sectionId, List<Video> videos) {
         if (context == null || videos.isEmpty()) {
             return;
         }
@@ -213,10 +396,17 @@ public final class FeedCache {
         }
     }
 
-    private static List<Video> readSnapshotFile(int sectionId) {
-        Context context = sAppContext;
+    private static List<Video> readSnapshotFile(Context context, int sectionId) {
         if (context == null) {
             return null;
+        }
+        Runnable hook = sBeforeDiskReadForTest;
+        if (hook != null) {
+            hook.run();
+        }
+        java.util.function.IntConsumer sectionHook = sOnSectionReadForTest;
+        if (sectionHook != null) {
+            sectionHook.accept(sectionId);
         }
         File file = new File(snapshotDir(context), sectionId + ".snap");
         if (!file.isFile()) {
@@ -254,5 +444,14 @@ public final class FeedCache {
 
     private static File snapshotDir(Context context) {
         return new File(context.getFilesDir(), SNAPSHOT_DIR);
+    }
+
+    @androidx.annotation.VisibleForTesting
+    static void flushDiskIoForTest() {
+        try {
+            DISK_IO.submit(() -> { }).get();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 }

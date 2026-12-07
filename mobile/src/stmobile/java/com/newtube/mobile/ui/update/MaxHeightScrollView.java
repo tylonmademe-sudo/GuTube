@@ -42,4 +42,23 @@ public class MaxHeightScrollView extends NestedScrollView {
 
         super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(max, View.MeasureSpec.AT_MOST));
     }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        syncFadingEdge();
+    }
+
+    @Override
+    protected float getTopFadingEdgeStrength() {
+        return canScrollVertically(-1) ? super.getTopFadingEdgeStrength() : 0f;
+    }
+
+    public void syncFadingEdge() {
+        int viewport = Math.max(0, getHeight() - getPaddingTop() - getPaddingBottom());
+        boolean needsScroll = getChildCount() > 0 && getChildAt(0).getMeasuredHeight() > viewport;
+        if (isVerticalFadingEdgeEnabled() != needsScroll) {
+            setVerticalFadingEdgeEnabled(needsScroll);
+        }
+    }
 }

@@ -12,6 +12,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewParent;
 
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
@@ -75,7 +76,7 @@ public class GlassSwitch extends SwitchMaterial {
     private final Runnable mDrop = new Runnable() {
         @Override
         public void run() {
-            spring(mLiftSpring, 0f, SETTLE);
+            spring(getContext(), mLiftSpring, 0f, SETTLE);
         }
     };
 
@@ -115,7 +116,7 @@ public class GlassSwitch extends SwitchMaterial {
         spring.setMinimumVisibleChange(0.001f);
         spring.addUpdateListener((a, value, velocity) -> {
             if (feedsJelly && !mSimple) {
-                spring(mJellySpring, (float) (JELLY_MAX * Math.tanh(Math.abs(velocity) / JELLY_SPEED)), JELLY);
+                spring(getContext(), mJellySpring, (float) (JELLY_MAX * Math.tanh(Math.abs(velocity) / JELLY_SPEED)), JELLY);
             }
             invalidate();
         });
@@ -124,6 +125,10 @@ public class GlassSwitch extends SwitchMaterial {
 
     /** Retarget a spring: stiffness and damping from (response, damping fraction). */
     static void spring(SpringAnimation spring, float target, float[] config) {
+        spring(null, spring, target, config);
+    }
+
+    static void spring(@Nullable Context context, SpringAnimation spring, float target, float[] config) {
         double w = 2 * Math.PI / config[0];
         SpringForce force = spring.getSpring();
         force.setStiffness((float) (w * w));
@@ -132,7 +137,7 @@ public class GlassSwitch extends SwitchMaterial {
         if (!spring.isRunning()) {
             spring.start();
         }
-        if (BatterySaver.lite()) {
+        if (BatterySaver.animationsDisabled(context)) {
             spring.skipToEnd(); // GUTUBE(issue #93): no motion
         }
     }
@@ -163,7 +168,7 @@ public class GlassSwitch extends SwitchMaterial {
                 mDownX = event.getX();
                 mDownAt = event.getEventTime();
                 removeCallbacks(mDrop);
-                spring(mLiftSpring, 1f, PRESS);
+                spring(getContext(), mLiftSpring, 1f, PRESS);
                 Haptics.tick(this);
                 return true;
             case MotionEvent.ACTION_MOVE:
@@ -176,13 +181,13 @@ public class GlassSwitch extends SwitchMaterial {
                 }
                 if (mMoved) {
                     float raw = (mFrom ? 1f : 0f) + (event.getX() - mDownX) / travel;
-                    spring(mPositionSpring, rubberband(raw), DRAG);
+                    spring(getContext(), mPositionSpring, rubberband(raw), DRAG);
                     boolean on = flips(mFrom, raw);
                     if (on != mLastOn) {
                         mLastOn = on;
                         Haptics.tick(this);
                     }
-                    spring(mColorSpring, on ? 1f : 0f, FADE);
+                    spring(getContext(), mColorSpring, on ? 1f : 0f, FADE);
                 }
                 return true;
             case MotionEvent.ACTION_UP:
@@ -225,8 +230,8 @@ public class GlassSwitch extends SwitchMaterial {
     }
 
     private void settleTo(boolean on) {
-        spring(mPositionSpring, on ? 1f : 0f, SNAP);
-        spring(mColorSpring, on ? 1f : 0f, FADE);
+        spring(getContext(), mPositionSpring, on ? 1f : 0f, SNAP);
+        spring(getContext(), mColorSpring, on ? 1f : 0f, FADE);
     }
 
     /** The view whose click toggles this switch: itself if it takes clicks, else the nearest row above. */
@@ -246,7 +251,7 @@ public class GlassSwitch extends SwitchMaterial {
             return;
         }
         removeCallbacks(mDrop);
-        spring(mLiftSpring, pressed ? 1f : 0f, pressed ? PRESS : SETTLE);
+        spring(getContext(), mLiftSpring, pressed ? 1f : 0f, pressed ? PRESS : SETTLE);
     }
 
     @Override
@@ -270,7 +275,7 @@ public class GlassSwitch extends SwitchMaterial {
         settleTo(checked);
         if (!mGesture && !isPressed()) { // a slide with no finger on it still swells and lets go
             removeCallbacks(mDrop);
-            spring(mLiftSpring, 1f, PRESS);
+            spring(getContext(), mLiftSpring, 1f, PRESS);
             postDelayed(mDrop, 220);
         }
     }

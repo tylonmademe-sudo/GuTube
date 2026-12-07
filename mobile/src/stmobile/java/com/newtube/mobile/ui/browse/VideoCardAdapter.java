@@ -227,6 +227,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             ((ChannelViewHolder) holder).unbind();
         } else if (holder instanceof ShortTileHolder) {
             ((ShortTileHolder) holder).unbind();
+        } else if (holder instanceof ShortsShelfHolder) {
+            ((ShortsShelfHolder) holder).unbind();
         }
     }
 
@@ -234,6 +236,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     static class ShortsShelfHolder extends RecyclerView.ViewHolder {
         private final TextView mTitle;
         private final VideoCardAdapter mTiles;
+        private final RecyclerView mStrip;
 
         ShortsShelfHolder(Context context, OnVideoClickListener clickListener,
                 @Nullable OnVideoLongClickListener longClickListener) {
@@ -269,6 +272,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                 }
             }.strip();
             RecyclerView strip = new RecyclerView(context);
+            mStrip = strip;
             strip.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(context, RecyclerView.HORIZONTAL, false));
             strip.setNestedScrollingEnabled(false);
             strip.setClipToPadding(false);
@@ -283,6 +287,15 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             String title = shelf.getGroupTitle();
             mTitle.setText(title != null && !title.trim().isEmpty() ? title : itemView.getContext().getString(R.string.header_shorts));
             mTiles.submitList(new java.util.ArrayList<>(shelf.shortsShelf));
+        }
+
+        void unbind() {
+            for (int i = 0; i < mStrip.getChildCount(); i++) {
+                RecyclerView.ViewHolder child = mStrip.getChildViewHolder(mStrip.getChildAt(i));
+                if (child != null) {
+                    mTiles.onViewRecycled(child);
+                }
+            }
         }
     }
 
@@ -317,14 +330,16 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             itemView.setContentDescription(video.getTitle());
             mViews.setText(viewsOf(video.getSecondTitle()));
             Context context = itemView.getContext();
+            DecodeFormat fmt = com.newtube.mobile.ui.common.DevicePerformancePolicy.preferRgb565Thumbnails(context)
+                    ? DecodeFormat.PREFER_RGB_565 : DecodeFormat.PREFER_ARGB_8888;
             // The 720x1280 portrait, decoded at tile size (the cards' request crops it to 16:9).
             com.bumptech.glide.RequestBuilder<android.graphics.drawable.Drawable> fallback = Glide.with(context)
                     .load("https://i.ytimg.com/vi/" + video.videoId + "/hq720.jpg")
-                    .format(DecodeFormat.PREFER_ARGB_8888).override(TILE_W, TILE_H).centerCrop();
+                    .format(fmt).override(TILE_W, TILE_H).centerCrop();
             Glide.with(context)
                     .load(VideoViewHolder.thumbnailUrl(context, video))
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
-                    .format(DecodeFormat.PREFER_ARGB_8888)
+                    .format(fmt)
                     .override(TILE_W, TILE_H)
                     .centerCrop()
                     .transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(150))
@@ -429,6 +444,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         private final TextView mBadge;
         @Nullable private final TextView mRank;
         private final android.graphics.drawable.Drawable mBadgeGlass;
+        private android.graphics.drawable.Drawable mLiveBadge;
         private final ProgressBar mWatchProgress;
         private final TextView mTitle;
         private final TextView mMeta;
@@ -437,6 +453,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         private final ImageView mAvatar2;
         private final TextView mShortTitle;
         @Nullable private final com.newtube.mobile.ui.common.LiveRingView mLiveRing;
+        @Nullable private final View mStackBack;
+        @Nullable private final View mStackMid;
         private Video mVideo;
         private String mBoundThumbUrl;
         boolean mShowAvatar;
@@ -464,6 +482,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             mShortTitle = itemView.findViewById(R.id.video_short_title);
             mAvatar2 = itemView.findViewById(R.id.video_avatar_2);
             mLiveRing = itemView.findViewById(R.id.video_avatar_live);
+            mStackBack = itemView.findViewById(R.id.video_stack_back);
+            mStackMid = itemView.findViewById(R.id.video_stack_mid);
 
             if (mAvatar != null) {
                 mAvatar.setOnClickListener(v -> openChannel());
@@ -488,6 +508,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
 
             itemView.setOnClickListener(v -> {
                 if (mVideo != null && clickListener != null) {
+                    com.newtube.mobile.ui.meetune.MeeTune.markExternalVideoLaunch();
                     if (mVideo.videoId != null) {
                         PlayerTransitionBridge.prepare(mThumbnailFrame, mBadge, mWatchProgress);
                     } else {
@@ -550,8 +571,13 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                 view.setImageDrawable(letter);
                 com.newtube.mobile.ui.common.ChannelAvatars.fetch(context, channelId, name,
                         () -> mVideo == video, found -> {
-                    if (mVideo == video && view.getVisibility() == View.VISIBLE) {
-                        Glide.with(itemView.getContext()).load(found).circleCrop().placeholder(letter)
+                    if (mVideo == video && view.getVisibility() == View.VISIBLE && view.isAttachedToWindow()) {
+                        Context ctx = itemView.getContext();
+                        if (ctx instanceof android.app.Activity
+                                && (((android.app.Activity) ctx).isDestroyed() || ((android.app.Activity) ctx).isFinishing())) {
+                            return;
+                        }
+                        Glide.with(ctx).load(found).circleCrop().placeholder(letter)
                                 .transition(com.newtube.mobile.ui.common.ChannelAvatars.FADE).into(view);
                     }
                 }, false);
@@ -708,12 +734,13 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                     (androidx.constraintlayout.widget.ConstraintLayout.LayoutParams) mThumbnailFrame.getLayoutParams();
             String ratio = video.belongsToShorts() ? "9:16" : "16:9";
             // GUTUBE(mix stack): a Mix or playlist shows two cards behind it; the thumbnail drops below them.
-            View back = itemView.findViewById(R.id.video_stack_back);
-            boolean stack = back != null && !video.belongsToShorts() && (video.isMix() || video.isPlaylistCard());
+            boolean stack = mStackBack != null && !video.belongsToShorts() && (video.isMix() || video.isPlaylistCard());
             int top = stack ? Math.round(10 * itemView.getResources().getDisplayMetrics().density) : 0;
-            if (back != null) {
-                back.setVisibility(stack ? View.VISIBLE : View.GONE);
-                itemView.findViewById(R.id.video_stack_mid).setVisibility(stack ? View.VISIBLE : View.GONE);
+            if (mStackBack != null) {
+                mStackBack.setVisibility(stack ? View.VISIBLE : View.GONE);
+                if (mStackMid != null) {
+                    mStackMid.setVisibility(stack ? View.VISIBLE : View.GONE);
+                }
             }
             if (!ratio.equals(lp.dimensionRatio) || lp.topMargin != top) {
                 lp.dimensionRatio = ratio;
@@ -774,10 +801,15 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                 badgeIcon(mBadge, badgeText.equals(video.badge) ? video : null);
                 // a live / upcoming badge stays a solid red pill; everything else is the glass
                 if (video.isLive || video.isUpcoming) {
-                    android.graphics.drawable.GradientDrawable live = (android.graphics.drawable.GradientDrawable)
-                            ContextCompat.getDrawable(context, R.drawable.bg_video_badge).mutate();
-                    live.setColor(ContextCompat.getColor(context, R.color.mobile_color_badge_live_bg));
-                    mBadge.setBackground(live);
+                    if (mLiveBadge == null) {
+                        android.graphics.drawable.GradientDrawable live = (android.graphics.drawable.GradientDrawable)
+                                ContextCompat.getDrawable(context, R.drawable.bg_video_badge).mutate();
+                        live.setColor(ContextCompat.getColor(context, R.color.mobile_color_badge_live_bg));
+                        mLiveBadge = live;
+                    }
+                    if (mBadge.getBackground() != mLiveBadge) {
+                        mBadge.setBackground(mLiveBadge);
+                    }
                 } else if (mBadge.getBackground() != mBadgeGlass) {
                     mBadge.setBackground(mBadgeGlass);
                 }
@@ -816,14 +848,28 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
          */
         private static int sThumbW;
         private static int sThumbH;
+        private static int sShortsThumbW;
+        private static int sShortsThumbH;
 
         private static int thumbWidth(Context context) {
             if (sThumbW == 0) {
                 android.util.DisplayMetrics dm = context.getResources().getDisplayMetrics();
                 sThumbW = Math.min(dm.widthPixels, dm.heightPixels);
                 sThumbH = sThumbW * 9 / 16;
+                sShortsThumbW = Math.max(1, sThumbW / 2);
+                sShortsThumbH = sShortsThumbW * 16 / 9;
             }
             return sThumbW;
+        }
+
+        private static int thumbOverrideWidth(Context context, @Nullable Video video) {
+            int w = thumbWidth(context);
+            return video != null && video.belongsToShorts() ? sShortsThumbW : w;
+        }
+
+        private static int thumbOverrideHeight(Context context, @Nullable Video video) {
+            thumbWidth(context);
+            return video != null && video.belongsToShorts() ? sShortsThumbH : sThumbH;
         }
 
         /**
@@ -835,13 +881,14 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
          */
         public static com.bumptech.glide.RequestBuilder<android.graphics.drawable.Drawable> thumbnailRequest(
                 com.bumptech.glide.RequestManager glide, Context context, Video video) {
-            int w = thumbWidth(context);
+            int w = thumbOverrideWidth(context, video);
+            int h = thumbOverrideHeight(context, video);
             return glide
                     .load(thumbnailUrl(context, video))
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .format(DecodeFormat.PREFER_ARGB_8888)
                     .downsample(DownsampleStrategy.AT_MOST)
-                    .override(w, sThumbH)
+                    .override(w, h)
                     .centerCrop();
         }
 
@@ -884,7 +931,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             String thumbnailUrl = thumbnailUrl(context, video);
             mBoundThumbUrl = thumbnailUrl;
 
-            int w = thumbWidth(context);
+            int w = thumbOverrideWidth(context, video);
+            int h = thumbOverrideHeight(context, video);
             com.bumptech.glide.RequestBuilder<android.graphics.drawable.Drawable> request =
                     thumbnailRequest(Glide.with(context), context, video)
                     // Network loads fade in over the placeholder-colored card instead of popping;
@@ -914,7 +962,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                         .diskCacheStrategy(DiskCacheStrategy.ALL)
                         .format(DecodeFormat.PREFER_ARGB_8888)
                         .downsample(DownsampleStrategy.AT_MOST)
-                        .override(w, sThumbH)
+                        .override(w, h)
                         .centerCrop();
             }
 
@@ -961,7 +1009,14 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         public void unbind() {
             mVideo = null;
             mBoundThumbUrl = null;
-            Glide.with(itemView.getContext().getApplicationContext()).clear(mThumbnail);
+            Context appContext = itemView.getContext().getApplicationContext();
+            Glide.with(appContext).clear(mThumbnail);
+            if (mAvatar != null) {
+                Glide.with(appContext).clear(mAvatar);
+            }
+            if (mAvatar2 != null) {
+                Glide.with(appContext).clear(mAvatar2);
+            }
         }
     }
 

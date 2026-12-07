@@ -2,8 +2,11 @@ package com.newtube.mobile.ui.settings;
 
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
@@ -32,6 +35,33 @@ import com.newtube.mobile.ui.common.MobileActivity;
 public class MobileSettingsActivity extends MobileActivity {
     /** Open straight on this page (e.g. Captions from the player), with the top level behind it. */
     public static final String EXTRA_PAGE = "newtube:settings_page";
+
+    private final ActivityResultLauncher<Intent> mExportMusicLibrary = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                Uri file = result.getData() != null ? result.getData().getData() : null;
+                if (result.getResultCode() != RESULT_OK || file == null) return;
+                com.newtube.mobile.ui.meetune.MeeTuneSettings.exportLibrary(this, file);
+            });
+
+    private final ActivityResultLauncher<Intent> mImportMusicLibrary = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                Uri file = result.getData() != null ? result.getData().getData() : null;
+                if (result.getResultCode() != RESULT_OK || file == null) return;
+                com.newtube.mobile.ui.meetune.MeeTuneSettings.importLibrary(this, file);
+            });
+
+    public void exportMusicLibrary() {
+        mExportMusicLibrary.launch(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, "GuTube library.json"));
+    }
+
+    public void importMusicLibrary() {
+        mImportMusicLibrary.launch(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*"));
+    }
 
     public static Intent intent(@NonNull Context context, @Nullable String pageId) {
         Intent intent = new Intent(context, MobileSettingsActivity.class);

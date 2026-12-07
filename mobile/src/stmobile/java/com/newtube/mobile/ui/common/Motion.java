@@ -93,9 +93,16 @@ public final class Motion {
         pop(view, 0.965f, 1.015f);
     }
 
+    private static final java.util.WeakHashMap<android.view.View, android.animation.ObjectAnimator> sPopAnimators =
+            new java.util.WeakHashMap<>();
+
     private static void pop(android.view.View view, float in, float over) {
         if (view == null) {
             return;
+        }
+        android.animation.ObjectAnimator prev = sPopAnimators.remove(view);
+        if (prev != null) {
+            prev.cancel();
         }
         android.animation.Keyframe k0 = android.animation.Keyframe.ofFloat(0f, 1f);
         android.animation.Keyframe k1 = android.animation.Keyframe.ofFloat(0.35f, in);
@@ -106,6 +113,7 @@ public final class Motion {
                 android.animation.PropertyValuesHolder.ofKeyframe(android.view.View.SCALE_Y, k0, k1, k2, k3));
         pop.setDuration(POP_MS);
         pop.setInterpolator(STANDARD);
+        sPopAnimators.put(view, pop);
         pop.start();
     }
 

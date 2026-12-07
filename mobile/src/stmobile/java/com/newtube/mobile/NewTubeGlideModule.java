@@ -61,17 +61,19 @@ public final class NewTubeGlideModule extends AppGlideModule {
 
     @Override
     public void applyOptions(@NonNull Context context, @NonNull GlideBuilder builder) {
+        int sourceThreads = com.newtube.mobile.ui.common.DevicePerformancePolicy.glideSourceThreads(context);
+        float cacheScreens = com.newtube.mobile.ui.common.DevicePerformancePolicy.glideMemoryCacheScreens(context);
         builder.setSourceExecutor(GlideExecutor.newSourceBuilder()
-                .setThreadCount(SOURCE_THREADS)
+                .setThreadCount(sourceThreads)
                 .setName("newtube-glide-source")
                 .build());
 
         builder.setDefaultRequestOptions(
                 new RequestOptions().set(HttpGlideUrlLoader.TIMEOUT, HTTP_TIMEOUT_MS));
 
-        // NEWTUBE(scroll): room for one more screen of decoded thumbnails.
+        // NEWTUBE(scroll): adaptive decoded thumbnail budget per device tier.
         builder.setMemorySizeCalculator(new MemorySizeCalculator.Builder(context)
-                .setMemoryCacheScreens(MEMORY_CACHE_SCREENS));
+                .setMemoryCacheScreens(cacheScreens));
     }
 
     @Override

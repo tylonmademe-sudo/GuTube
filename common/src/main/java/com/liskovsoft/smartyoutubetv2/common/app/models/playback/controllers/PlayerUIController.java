@@ -61,6 +61,8 @@ public class PlayerUIController extends BasePlayerController {
     private boolean mEngineReady;
     private boolean mDebugViewEnabled;
     private boolean mIsMetadataLoaded;
+    private Disposable mSubscribeAction;
+    private Disposable mPlaylistsInfoAction;
     private final RatingWriter mRatingWriter = new RatingWriter();
     private long mOverlayHideTimeMs;
     private final Runnable mSuggestionsResetHandler = () -> {
@@ -114,6 +116,7 @@ public class PlayerUIController extends BasePlayerController {
 
         if (item != null && !item.equals(getVideo())) {
             mIsMetadataLoaded = false; // metadata isn't loaded yet at this point
+            RxHelper.disposeActions(mSubscribeAction, mPlaylistsInfoAction);
             resetButtonStates();
         }
     }
@@ -890,10 +893,15 @@ public class PlayerUIController extends BasePlayerController {
 
         String videoId = getVideo().videoId;
         mPlaylistInfos = null;
-        Disposable playlistsInfoAction =
+        RxHelper.disposeActions(mPlaylistsInfoAction);
+        mPlaylistsInfoAction =
                 YouTubeServiceManager.instance().getMediaItemService().getPlaylistsInfoObserve(videoId)
                         .subscribe(
                                 videoPlaylistInfos -> {
+                                    Video current = getVideo();
+                                    if (current == null || !Helpers.equals(videoId, current.videoId)) {
+                                        return;
+                                    }
                                     mPlaylistInfos = videoPlaylistInfos;
                                     setPlaylistAddButtonState();
                                 },
@@ -1060,14 +1068,24 @@ public class PlayerUIController extends BasePlayerController {
             return;
         }
 
-        if (buttonState == PlayerUI.BUTTON_OFF) {
-            callMediaItemObservable(mMediaItemService::subscribeObserve);
-        } else {
-            callMediaItemObservable(mMediaItemService::unsubscribeObserve);
-        }
+        final Video targetVideo = getVideo();
+        final boolean subscribe = buttonState == PlayerUI.BUTTON_OFF;
+        RxHelper.disposeActions(mSubscribeAction);
+        MediaItem mediaItem = targetVideo.mediaItem != null ? targetVideo.mediaItem : targetVideo.toMediaItem();
+        Observable<Void> call = subscribe
+                ? mMediaItemService.subscribeObserve(mediaItem)
+                : mMediaItemService.unsubscribeObserve(mediaItem);
+        mSubscribeAction = RxHelper.execute(call, error -> {
+            targetVideo.isSubscribed = !subscribe;
+            PlaybackView player = getPlayer();
+            if (player != null && isPlayerAlive() && targetVideo.equals(getVideo())) {
+                player.setButtonState(R.id.action_subscribe, !subscribe ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
+            }
+            MessageHelpers.showMessage(getContext(), subscribe ? R.string.subscribe_failed : R.string.unsubscribe_failed);
+        });
 
-        getVideo().isSubscribed = buttonState == PlayerUI.BUTTON_OFF;
-        getPlayer().setButtonState(R.id.action_subscribe, buttonState == PlayerUI.BUTTON_OFF ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
+        targetVideo.isSubscribed = subscribe;
+        getPlayer().setButtonState(R.id.action_subscribe, subscribe ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
     }
 
     private void applySoundOff(int buttonState) {

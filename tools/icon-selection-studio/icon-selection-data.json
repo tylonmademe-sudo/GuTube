@@ -1,0 +1,2328 @@
+{
+  "schemaVersion": 1,
+  "project": "GuTube",
+  "lastSaved": "2026-12-07T12:51:22.999Z",
+  "selections": {
+    "design_254": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "close",
+      "originalResources": [
+        "ic_sheet_close"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_sheet_close.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "x-circle",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/x-circle-fill.svg"
+      }
+    },
+    "design_316": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "you",
+      "originalResources": [
+        "ic_nav_you_fill",
+        "ic_watch_channel_placeholder",
+        "ic_you_avatar"
+      ],
+      "duplicateGroup": "DUP-16",
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_nav_you_fill.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "user-circle",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/user-circle-fill.svg"
+      }
+    },
+    "design_317": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "play",
+      "originalResources": [
+        "ic_notification_play",
+        "ic_player_play"
+      ],
+      "duplicateGroup": "DUP-17",
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_notification_play.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "play",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/play-fill.svg"
+      }
+    },
+    "design_176": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "check",
+      "originalResources": [
+        "ic_mobile_check"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_check.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "check-circle",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/check-circle-fill.svg"
+      }
+    },
+    "design_218": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "pause",
+      "originalResources": [
+        "ic_player_pause"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_pause.xml",
+      "sizeToken": "ICON_LG",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "pause",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/pause-bold.svg"
+      }
+    },
+    "design_166": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "add",
+      "originalResources": [
+        "ic_mobile_add"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_add.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "plus-circle",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/plus-circle-fill.svg"
+      }
+    },
+    "design_312": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "search",
+      "originalResources": [
+        "ic_mobile_search",
+        "ic_shortcut_search"
+      ],
+      "duplicateGroup": "DUP-12",
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_search.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "magnifying-glass",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/magnifying-glass-bold.svg"
+      }
+    },
+    "design_304": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "expand",
+      "originalResources": [
+        "ic_chips_expand",
+        "ic_player_minimize",
+        "ic_watch_expand"
+      ],
+      "duplicateGroup": "DUP-04",
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_chips_expand.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "arrows-out-simple",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/arrows-out-simple-bold.svg"
+      }
+    },
+    "design_168": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "back",
+      "originalResources": [
+        "ic_mobile_back_arrow"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_back_arrow.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "arrow-left",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/arrow-left-bold.svg"
+      }
+    },
+    "design_301": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "download",
+      "originalResources": [
+        "icon_downloads",
+        "ic_nav_downloads_fill",
+        "ic_watch_download"
+      ],
+      "duplicateGroup": "DUP-01",
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_nav_downloads_fill.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "cloud-arrow-down",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/cloud-arrow-down-fill.svg"
+      }
+    },
+    "design_306": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "delete",
+      "originalResources": [
+        "ic_comment_delete",
+        "ic_menu_delete"
+      ],
+      "duplicateGroup": "DUP-06",
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_comment_delete.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "trash-simple",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/trash-simple-bold.svg"
+      }
+    },
+    "design_311": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "more_vert",
+      "originalResources": [
+        "ic_mobile_more_vert",
+        "ic_shorts_more_rounded"
+      ],
+      "duplicateGroup": "DUP-11",
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_more_vert.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "dots-three-vertical",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/dots-three-vertical-bold.svg"
+      }
+    },
+    "design_187": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "update",
+      "originalResources": [
+        "ic_mobile_update"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_update.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "arrows-clockwise",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/arrows-clockwise-bold.svg"
+      }
+    },
+    "design_303": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "chevron_right",
+      "originalResources": [
+        "ic_chevron_right",
+        "ic_player_chapter_chevron"
+      ],
+      "duplicateGroup": "DUP-03",
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_chevron_right.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "arrow-right",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/arrow-right-bold.svg"
+      }
+    },
+    "design_172": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "cast",
+      "originalResources": [
+        "ic_mobile_cast"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_cast.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "screencast",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/screencast-fill.svg"
+      }
+    },
+    "design_275": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "thumb_up",
+      "originalResources": [
+        "ic_watch_thumb_up_outline"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_watch_thumb_up_outline.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "heart",
+        "variant": "light",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/light/heart-light.svg"
+      }
+    },
+    "design_165": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "account",
+      "originalResources": [
+        "ic_mobile_account"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_account.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "users",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/users-bold.svg"
+      }
+    },
+    "design_220": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "playlist_add",
+      "originalResources": [
+        "ic_player_playlist_add"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_playlist_add.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "plus",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/plus-fill.svg"
+      }
+    },
+    "design_223": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "queue",
+      "originalResources": [
+        "ic_player_queue"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_queue.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "list-plus",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/list-plus-bold.svg"
+      }
+    },
+    "design_271": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "share",
+      "originalResources": [
+        "ic_watch_share"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_watch_share.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "share-fat",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/share-fat-bold.svg"
+      }
+    },
+    "design_310": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "history",
+      "originalResources": [
+        "ic_meetune_history",
+        "ic_mobile_history"
+      ],
+      "duplicateGroup": "DUP-10",
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_history.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "clock-counter-clockwise",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/clock-counter-clockwise-fill.svg"
+      }
+    },
+    "design_215": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "headphones",
+      "originalResources": [
+        "ic_player_headphones"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_headphones.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "headphones",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/headphones-fill.svg"
+      }
+    },
+    "design_235": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "volume_up",
+      "originalResources": [
+        "ic_player_volume_up"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_volume_up.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "speaker-high",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/speaker-high-bold.svg"
+      }
+    },
+    "design_307": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "pin",
+      "originalResources": [
+        "ic_comment_pin",
+        "ic_menu_pin"
+      ],
+      "duplicateGroup": "DUP-07",
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_comment_pin.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "push-pin-simple",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/push-pin-simple-bold.svg"
+      }
+    },
+    "design_155": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "video",
+      "originalResources": [
+        "ic_meetune_video"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_video.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "monitor-play",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/monitor-play-bold.svg"
+      }
+    },
+    "design_186": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "tune",
+      "originalResources": [
+        "ic_mobile_tune"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_tune.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "sliders-horizontal",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/sliders-horizontal-bold.svg"
+      }
+    },
+    "design_210": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "cc",
+      "originalResources": [
+        "ic_player_cc"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_cc.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "closed-captioning",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/closed-captioning-bold.svg"
+      }
+    },
+    "design_140": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "heart",
+      "originalResources": [
+        "ic_meetune_heart"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "MUSIC",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_heart.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "heart",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/heart-bold.svg"
+      }
+    },
+    "design_146": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "play",
+      "originalResources": [
+        "ic_meetune_play"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "MUSIC",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_play.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "play",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/play-fill.svg"
+      }
+    },
+    "design_183": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "mic",
+      "originalResources": [
+        "ic_mobile_mic"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_mic.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "microphone",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/microphone-bold.svg"
+      }
+    },
+    "design_185": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "settings",
+      "originalResources": [
+        "ic_mobile_settings"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_settings.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "gear-six",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/gear-six-bold.svg"
+      }
+    },
+    "design_213": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "fullscreen",
+      "originalResources": [
+        "ic_player_fullscreen"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_fullscreen.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "frame-corners",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/frame-corners-fill.svg"
+      }
+    },
+    "design_225": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "replay",
+      "originalResources": [
+        "ic_player_replay"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_replay.xml",
+      "sizeToken": "ICON_LG",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "arrows-clockwise",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/arrows-clockwise-bold.svg"
+      }
+    },
+    "design_253": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "storage",
+      "originalResources": [
+        "ic_settings_storage"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_settings_storage.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "database",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/database-fill.svg"
+      }
+    },
+    "design_268": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "comment",
+      "originalResources": [
+        "ic_watch_comment"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_watch_comment.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "chats",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/chats-bold.svg"
+      }
+    },
+    "design_270": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "lyrics",
+      "originalResources": [
+        "ic_watch_lyrics"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_watch_lyrics.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "article",
+        "variant": "regular",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/regular/article.svg"
+      }
+    },
+    "design_273": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "thumb_down",
+      "originalResources": [
+        "ic_watch_thumb_down_outline"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_watch_thumb_down_outline.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "thumbs-down",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/thumbs-down-bold.svg"
+      }
+    },
+    "design_144": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "library",
+      "originalResources": [
+        "ic_meetune_library"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "MUSIC",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_library.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "books",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/books-bold.svg"
+      }
+    },
+    "design_145": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "pause",
+      "originalResources": [
+        "ic_meetune_pause"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "MUSIC",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_pause.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "pause",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/pause-bold.svg"
+      }
+    },
+    "design_161": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "folder",
+      "originalResources": [
+        "ic_menu_folder"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_menu_folder.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "folder-open",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/folder-open-fill.svg"
+      }
+    },
+    "design_171": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "car",
+      "originalResources": [
+        "ic_mobile_car"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_car.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "car",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/car-bold.svg"
+      }
+    },
+    "design_177": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "empty",
+      "originalResources": [
+        "ic_mobile_empty"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_mobile_empty.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "tray",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/tray-bold.svg"
+      }
+    },
+    "design_190": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "download",
+      "originalResources": [
+        "ic_nav_downloads_outline"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_nav_downloads_outline.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "cloud-arrow-down",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/cloud-arrow-down-fill.svg"
+      }
+    },
+    "design_314": {
+      "status": "APPROVED_REPLACE",
+      "decision": "CUSTOM_UPLOAD",
+      "canonicalKey": "shorts",
+      "originalResources": [
+        "ic_nav_shorts_fill",
+        "ic_shortcut_shorts",
+        "ic_shorts_logo"
+      ],
+      "duplicateGroup": "DUP-14",
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_nav_shorts_fill.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Custom Upload",
+        "name": "youtube-shorts-mono.svg",
+        "variant": "SVG",
+        "assetType": "SVG",
+        "assetPath": "custom-assets/517e3f6870fd_youtube-shorts-mono.svg",
+        "hash": "517e3f6870fd4d11030016903bae27231d74821c4f31adb18c131ef1741955e3"
+      }
+    },
+    "design_217": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "next",
+      "originalResources": [
+        "ic_player_next"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_next.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "skip-forward",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/skip-forward-bold.svg"
+      }
+    },
+    "design_221": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "previous",
+      "originalResources": [
+        "ic_player_previous"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_previous.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "skip-back",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/skip-back-bold.svg"
+      }
+    },
+    "design_274": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "thumb_up",
+      "originalResources": [
+        "ic_watch_thumb_up"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_watch_thumb_up.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "heart",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/heart-bold.svg"
+      }
+    },
+    "design_095": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "bug",
+      "originalResources": [
+        "ic_about_bug_report"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_about_bug_report.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "bug",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/bug-fill.svg"
+      }
+    },
+    "design_302": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "star",
+      "originalResources": [
+        "ic_about_star",
+        "ic_nav_hyped_outline"
+      ],
+      "duplicateGroup": "DUP-02",
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_about_star.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "sparkle",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/sparkle-fill.svg"
+      }
+    },
+    "design_308": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "star",
+      "originalResources": [
+        "ic_hype_star",
+        "ic_nav_hyped_fill"
+      ],
+      "duplicateGroup": "DUP-08",
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_hype_star.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "star",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/star-bold.svg"
+      }
+    },
+    "design_142": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "heart",
+      "originalResources": [
+        "ic_meetune_heart_filled"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "MUSIC",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_heart_filled.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "heart",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/heart-bold.svg"
+      }
+    },
+    "design_158": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "bell",
+      "originalResources": [
+        "ic_menu_bell"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_menu_bell.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "bell",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/bell-bold.svg"
+      }
+    },
+    "design_164": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "watch_later",
+      "originalResources": [
+        "ic_menu_watch_later"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_menu_watch_later.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "clock",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/clock-bold.svg"
+      }
+    },
+    "design_313": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "history",
+      "originalResources": [
+        "ic_nav_history_outline",
+        "ic_shortcut_history"
+      ],
+      "duplicateGroup": "DUP-13",
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_nav_history_outline.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "clock-counter-clockwise",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/clock-counter-clockwise-bold.svg"
+      }
+    },
+    "design_194": {
+      "status": "KEEP_ORIGINAL",
+      "decision": "KEEP_ORIGINAL",
+      "canonicalKey": "home",
+      "originalResources": [
+        "ic_nav_home_fill"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "CAR",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_nav_home_fill.xml",
+      "sizeToken": "ICON_MD"
+    },
+    "design_197": {
+      "status": "APPROVED_REPLACE",
+      "decision": "CUSTOM_UPLOAD",
+      "canonicalKey": "shorts",
+      "originalResources": [
+        "ic_nav_shorts"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "XML",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_nav_shorts.xml",
+      "sizeToken": "ICON_SPECIAL",
+      "selectedIcon": {
+        "library": "Custom Upload",
+        "name": "youtube-shorts-mono.svg",
+        "variant": "SVG",
+        "assetType": "SVG",
+        "assetPath": "custom-assets/517e3f6870fd_youtube-shorts-mono.svg",
+        "hash": "517e3f6870fd4d11030016903bae27231d74821c4f31adb18c131ef1741955e3"
+      }
+    },
+    "design_228": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "sleep_timer",
+      "originalResources": [
+        "ic_player_sleep_timer"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_sleep_timer.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "moon",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/moon-bold.svg"
+      }
+    },
+    "design_212": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "equalizer",
+      "originalResources": [
+        "ic_player_equalizer"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_equalizer.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "equalizer",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/equalizer-bold.svg"
+      }
+    },
+    "design_229": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "speed",
+      "originalResources": [
+        "ic_player_speed"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_speed.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "gauge",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/gauge-bold.svg"
+      }
+    },
+    "design_318": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "playlists",
+      "originalResources": [
+        "ic_you_my_videos",
+        "ic_you_playlists"
+      ],
+      "duplicateGroup": "DUP-18",
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_you_my_videos.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "queue",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/queue-fill.svg"
+      }
+    },
+    "design_006": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "info",
+      "originalResources": [
+        "action_info"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/action_info.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "info",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/info-bold.svg"
+      }
+    },
+    "design_098": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "share",
+      "originalResources": [
+        "ic_about_share"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_about_share.xml",
+      "sizeToken": "ICON_XL",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "share-fat",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/share-fat-bold.svg"
+      }
+    },
+    "design_100": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "music",
+      "originalResources": [
+        "ic_badge_music"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_badge_music.xml",
+      "sizeToken": "ICON_XS",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "music-notes",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/music-notes-bold.svg"
+      }
+    },
+    "design_102": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "reply",
+      "originalResources": [
+        "ic_comment_reply"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_comment_reply.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "chat-circle",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/chat-circle-bold.svg"
+      }
+    },
+    "design_103": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "send",
+      "originalResources": [
+        "ic_comment_send"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_comment_send.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "paper-plane-tilt",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/paper-plane-tilt-bold.svg"
+      }
+    },
+    "design_104": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "translate",
+      "originalResources": [
+        "ic_comment_translate"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_comment_translate.xml",
+      "sizeToken": "ICON_XS",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "translate",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/translate-bold.svg"
+      }
+    },
+    "design_105": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "calendar",
+      "originalResources": [
+        "ic_desc_calendar"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_desc_calendar.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "calendar",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/calendar-fill.svg"
+      }
+    },
+    "design_134": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "album",
+      "originalResources": [
+        "ic_meetune_album"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "MUSIC",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_album.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "vinyl-record",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/vinyl-record-bold.svg"
+      }
+    },
+    "design_135": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "artist",
+      "originalResources": [
+        "ic_meetune_artist"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "MUSIC",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_artist.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "microphone-stage",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/microphone-stage-bold.svg"
+      }
+    },
+    "design_138": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "download",
+      "originalResources": [
+        "ic_meetune_download"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "CAR",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_download.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "cloud-arrow-down",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/cloud-arrow-down-fill.svg"
+      }
+    },
+    "design_143": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "info",
+      "originalResources": [
+        "ic_meetune_info"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "MUSIC",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_info.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "info",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/info-bold.svg"
+      }
+    },
+    "design_150": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "rewind",
+      "originalResources": [
+        "ic_meetune_rewind"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "MUSIC",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_rewind.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "rewind",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/rewind-bold.svg"
+      }
+    },
+    "design_151": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "shuffle",
+      "originalResources": [
+        "ic_meetune_shuffle"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "CAR",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_shuffle.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "shuffle",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/shuffle-bold.svg"
+      }
+    },
+    "design_153": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "star",
+      "originalResources": [
+        "ic_meetune_star_filled"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "CAR",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_star_filled.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "star",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/star-bold.svg"
+      }
+    },
+    "design_195": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "home",
+      "originalResources": [
+        "ic_nav_home_outline"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_nav_home_outline.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "house",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/house-bold.svg"
+      }
+    },
+    "design_198": {
+      "status": "APPROVED_REPLACE",
+      "decision": "CUSTOM_UPLOAD",
+      "canonicalKey": "shorts",
+      "originalResources": [
+        "ic_nav_shorts_outline"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_nav_shorts_outline.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Custom Upload",
+        "name": "youtube-shorts-mono.svg",
+        "variant": "SVG",
+        "assetType": "SVG",
+        "assetPath": "custom-assets/517e3f6870fd_youtube-shorts-mono.svg",
+        "hash": "517e3f6870fd4d11030016903bae27231d74821c4f31adb18c131ef1741955e3"
+      }
+    },
+    "design_202": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "you",
+      "originalResources": [
+        "ic_nav_you_outline"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_nav_you_outline.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "user-circle",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/user-circle-fill.svg"
+      }
+    },
+    "design_214": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "fullscreen_exit",
+      "originalResources": [
+        "ic_player_fullscreen_exit"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_fullscreen_exit.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "arrows-in-simple",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/arrows-in-simple-bold.svg"
+      }
+    },
+    "design_216": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "locked",
+      "originalResources": [
+        "ic_player_locked"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_locked.xml",
+      "sizeToken": "ICON_SM",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "lock-key",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/lock-key-bold.svg"
+      }
+    },
+    "design_224": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "repeat",
+      "originalResources": [
+        "ic_player_repeat"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_player_repeat.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "arrows-clockwise",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/arrows-clockwise-bold.svg"
+      }
+    },
+    "design_238": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "account",
+      "originalResources": [
+        "ic_settings_account"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_settings_account.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "users",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/users-fill.svg"
+      }
+    },
+    "design_255": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "back",
+      "originalResources": [
+        "ic_shorts_back_rounded"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_shorts_back_rounded.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "arrow-left",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/arrow-left-bold.svg"
+      }
+    },
+    "design_256": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "comment",
+      "originalResources": [
+        "ic_shorts_comment_rounded"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_shorts_comment_rounded.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "chats",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/chats-fill.svg"
+      }
+    },
+    "design_257": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "download",
+      "originalResources": [
+        "ic_shorts_download_rounded"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_shorts_download_rounded.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "cloud-arrow-down",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/cloud-arrow-down-fill.svg"
+      }
+    },
+    "design_261": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "save",
+      "originalResources": [
+        "ic_shorts_save_rounded"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_shorts_save_rounded.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "bookmark-simple",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/bookmark-simple-bold.svg"
+      }
+    },
+    "design_262": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "search",
+      "originalResources": [
+        "ic_shorts_search_rounded"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_shorts_search_rounded.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "magnifying-glass",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/magnifying-glass-bold.svg"
+      }
+    },
+    "design_264": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "share",
+      "originalResources": [
+        "ic_shorts_share_rounded"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_shorts_share_rounded.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "share-fat",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/share-fat-bold.svg"
+      }
+    },
+    "design_265": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "volume_off",
+      "originalResources": [
+        "ic_shorts_volume_off_rounded"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_shorts_volume_off_rounded.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "speaker-slash",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/speaker-slash-fill.svg"
+      }
+    },
+    "design_272": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "thumb_down",
+      "originalResources": [
+        "ic_watch_thumb_down"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_watch_thumb_down.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "thumbs-down",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/thumbs-down-bold.svg"
+      }
+    },
+    "design_276": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "bell",
+      "originalResources": [
+        "ic_you_bell"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_you_bell.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "bell",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/bell-bold.svg"
+      }
+    },
+    "design_277": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "download",
+      "originalResources": [
+        "ic_you_downloads"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_you_downloads.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "cloud-arrow-down",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/cloud-arrow-down-fill.svg"
+      }
+    },
+    "design_279": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "star",
+      "originalResources": [
+        "ic_you_hyped"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_you_hyped.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "star",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/star-bold.svg"
+      }
+    },
+    "design_282": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "live",
+      "originalResources": [
+        "ic_you_live"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_you_live.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "broadcast",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/broadcast-bold.svg"
+      }
+    },
+    "design_283": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "music",
+      "originalResources": [
+        "ic_you_music"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_you_music.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "music-notes",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/music-notes-bold.svg"
+      }
+    },
+    "design_290": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "watch_later",
+      "originalResources": [
+        "ic_you_watch_later"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_you_watch_later.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "clock-countdown",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/clock-countdown-bold.svg"
+      }
+    },
+    "design_036": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "history",
+      "originalResources": [
+        "icon_history"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/icon_history.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "clock-counter-clockwise",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/clock-counter-clockwise-bold.svg"
+      }
+    },
+    "design_038": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "home",
+      "originalResources": [
+        "icon_home"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/icon_home.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "house",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/house-bold.svg"
+      }
+    },
+    "design_041": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "live",
+      "originalResources": [
+        "icon_live"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/icon_live.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "broadcast",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/broadcast-bold.svg"
+      }
+    },
+    "design_045": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "pin",
+      "originalResources": [
+        "icon_pin"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/icon_pin.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "push-pin",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/push-pin-bold.svg"
+      }
+    },
+    "design_047": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "queue",
+      "originalResources": [
+        "icon_queue"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/icon_queue.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "list-plus",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/list-plus-fill.svg"
+      }
+    },
+    "design_048": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "settings",
+      "originalResources": [
+        "icon_settings"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/icon_settings.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "gear-six",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/gear-six-bold.svg"
+      }
+    },
+    "design_049": {
+      "status": "APPROVED_REPLACE",
+      "decision": "CUSTOM_UPLOAD",
+      "canonicalKey": "shorts",
+      "originalResources": [
+        "icon_shorts"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/icon_shorts.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Custom Upload",
+        "name": "youtube-shorts-mono.svg",
+        "variant": "SVG",
+        "assetType": "SVG",
+        "assetPath": "custom-assets/517e3f6870fd_youtube-shorts-mono.svg",
+        "hash": "517e3f6870fd4d11030016903bae27231d74821c4f31adb18c131ef1741955e3"
+      }
+    },
+    "design_056": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "account",
+      "originalResources": [
+        "settings_account"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/settings_account.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "users",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/users-fill.svg"
+      }
+    },
+    "design_067": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "search",
+      "originalResources": [
+        "settings_search"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "SHARED",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/settings_search.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "magnifying-glass",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/magnifying-glass-bold.svg"
+      }
+    },
+    "design_016": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "playlist_add",
+      "originalResources": [
+        "action_playlist_add"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "COMMON_LEGACY",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/action_playlist_add.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "plus",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/plus-fill.svg"
+      }
+    },
+    "design_017": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "queue",
+      "originalResources": [
+        "action_queue"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "COMMON_LEGACY",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/action_queue.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "list-plus",
+        "variant": "fill",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/fill/list-plus-fill.svg"
+      }
+    },
+    "design_022": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "search",
+      "originalResources": [
+        "action_search"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "COMMON_LEGACY",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/action_search.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "magnifying-glass",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/magnifying-glass-bold.svg"
+      }
+    },
+    "design_024": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "share",
+      "originalResources": [
+        "action_share"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "COMMON_LEGACY",
+      "assetType": "PNG",
+      "originalPath": "common/src/main/res/drawable-nodpi/action_share.png",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "share-fat",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/share-fat-bold.svg"
+      }
+    },
+    "design_149": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "repeat_one",
+      "originalResources": [
+        "ic_meetune_repeat_one"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_meetune_repeat_one.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "repeat",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/repeat-bold.svg"
+      }
+    },
+    "design_263": {
+      "status": "APPROVED_REPLACE",
+      "decision": "REPLACE",
+      "canonicalKey": "share",
+      "originalResources": [
+        "ic_shorts_share"
+      ],
+      "duplicateGroup": null,
+      "moduleOwnership": "VIDEO",
+      "assetType": "VECTOR",
+      "originalPath": "mobile/src/stmobile/res/drawable/ic_shorts_share.xml",
+      "sizeToken": "ICON_MD",
+      "selectedIcon": {
+        "library": "Phosphor Icons",
+        "license": "MIT",
+        "name": "share-fat",
+        "variant": "bold",
+        "assetType": "SVG",
+        "assetPath": "libraries/phosphor/bold/share-fat-bold.svg"
+      }
+    }
+  }
+}

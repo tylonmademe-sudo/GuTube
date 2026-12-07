@@ -232,7 +232,7 @@ public final class GitHubAppUpdater {
      */
     public static void checkUpdateOnStartup(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        checkUpdate(activity, false);
+        checkUpdateInternal(activity, false, false);
     }
 
     /**
@@ -241,26 +241,54 @@ public final class GitHubAppUpdater {
      */
     public static void checkUpdate(Activity activity, boolean manualCheck) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        checkUpdateInternal(activity, manualCheck, false);
+    }
+
+    /**
+     * Debug preview: fetches the live latest release from GitHub bypassing caches and version checks,
+     * and opens the exact production update bottom sheet.
+     */
+    public static void previewLatestRelease(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        checkUpdateInternal(activity, true, true);
+    }
+
+    private static void checkUpdateInternal(Activity activity, boolean manualCheck, boolean forcePreview) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
 
         final String currentVersion = getCurrentVersion(activity);
         final String cleanCurrent = cleanVersionName(currentVersion);
 
-        Log.d(TAG, "Initiating update check (manual=" + manualCheck + "): API URL=" + RELEASES_API_URL);
+        Log.d(TAG, "Initiating update check (manual=" + manualCheck + ", forcePreview=" + forcePreview + "): API URL=" + RELEASES_API_URL);
         Log.d(TAG, "Local app version: raw='" + currentVersion + "', numeric='" + cleanCurrent + "'");
+
+        if (forcePreview) {
+            MAIN_HANDLER.post(() -> showToast(activity, "Fetching live GitHub release..."));
+        }
 
         EXECUTOR.execute(() -> {
             try {
-                Request request = new Request.Builder()
+                Request.Builder reqBuilder = new Request.Builder()
                         .url(RELEASES_API_URL)
                         .header("Accept", "application/vnd.github.v3+json")
-                        .header("User-Agent", "GuTube-Android-App")
-                        .build();
+                        .header("User-Agent", "GuTube-Android-App");
+                if (forcePreview) {
+                    reqBuilder.cacheControl(okhttp3.CacheControl.FORCE_NETWORK)
+                            .header("Cache-Control", "no-cache");
+                }
+                Request request = reqBuilder.build();
 
                 Log.d(TAG, "Fetching latest release from GitHub API...");
                 try (Response response = HTTP_CLIENT.newCall(request).execute()) {
                     if (!response.isSuccessful()) {
                         Log.e(TAG, "GitHub releases API failed with HTTP " + response.code() + ": " + response.message());
-                        if (manualCheck) {
+                        if (forcePreview) {
+                            int code = response.code();
+                            String msg = (code == 403 || code == 429)
+                                    ? "GitHub API rate limit reached (HTTP " + code + ")."
+                                    : "Could not fetch GitHub release (HTTP " + code + ").";
+                            MAIN_HANDLER.post(() -> showToast(activity, msg));
+                        } else if (manualCheck) {
                             MAIN_HANDLER.post(() -> showToast(activity, "GuTube is up to date"));
                         }
                         return;
@@ -269,7 +297,9 @@ public final class GitHubAppUpdater {
                     ResponseBody body = response.body();
                     if (body == null) {
                         Log.e(TAG, "GitHub releases API returned empty body");
-                        if (manualCheck) {
+                        if (forcePreview) {
+                            MAIN_HANDLER.post(() -> showToast(activity, "GitHub release response was empty."));
+                        } else if (manualCheck) {
                             MAIN_HANDLER.post(() -> showToast(activity, "GuTube is up to date"));
                         }
                         return;
@@ -281,7 +311,9 @@ public final class GitHubAppUpdater {
                     String tagName = json.optString("tag_name", "");
                     if (tagName.isEmpty()) {
                         Log.e(TAG, "GitHub release JSON missing 'tag_name' field");
-                        if (manualCheck) {
+                        if (forcePreview) {
+                            MAIN_HANDLER.post(() -> showToast(activity, "Latest GitHub release is missing tag_name."));
+                        } else if (manualCheck) {
                             MAIN_HANDLER.post(() -> showToast(activity, "GuTube is up to date"));
                         }
                         return;
@@ -290,11 +322,12 @@ public final class GitHubAppUpdater {
                     String cleanRelease = cleanVersionName(tagName);
                     Log.d(TAG, "Fetched release tag: raw='" + tagName + "', numeric='" + cleanRelease + "'");
 
-                    // Compare version
+                    // Compare version (bypassed in forcePreview so live UI can always be inspected)
                     boolean isNewer = isNewerVersion(tagName, currentVersion);
-                    Log.d(TAG, "Version comparison: local='" + cleanCurrent + "' vs remote='" + cleanRelease + "' -> isNewer=" + isNewer);
+                    Log.d(TAG, "Version comparison: local='" + cleanCurrent + "' vs remote='" + cleanRelease
+                            + "' -> isNewer=" + isNewer + " (forcePreview=" + forcePreview + ")");
 
-                    if (!isNewer) {
+                    if (!forcePreview && !isNewer) {
                         Log.d(TAG, "GuTube is up to date (current: " + cleanCurrent + " >= remote: " + cleanRelease + ")");
                         if (manualCheck) {
                             MAIN_HANDLER.post(() -> showToast(activity, "GuTube is up to date (" + cleanCurrent + ")"));
@@ -302,10 +335,10 @@ public final class GitHubAppUpdater {
                         return;
                     }
 
-                    Log.d(TAG, "Newer version available! Remote: " + cleanRelease + " > Local: " + cleanCurrent);
+                    Log.d(TAG, "Opening release sheet for remote=" + cleanRelease + " (local=" + cleanCurrent + ")");
 
                     // Check if already dismissed this session (only for auto-check)
-                    if (!manualCheck && tagName.equals(sDismissedVersionTag)) {
+                    if (!forcePreview && !manualCheck && tagName.equals(sDismissedVersionTag)) {
                         Log.d(TAG, "Update " + tagName + " was dismissed by user in this session");
                         return;
                     }
@@ -341,7 +374,7 @@ public final class GitHubAppUpdater {
                         }
                     }
 
-                    if (apkUrl == null) {
+                    if (!forcePreview && apkUrl == null) {
                         Log.e(TAG, "Release " + tagName + " found, but no matching .apk asset in release assets!");
                         if (manualCheck) {
                             MAIN_HANDLER.post(() -> showToast(activity, "New release " + tagName + " found, but no APK is available yet."));
@@ -366,7 +399,9 @@ public final class GitHubAppUpdater {
                 }
             } catch (Exception e) {
                 Log.e(TAG, "GitHub update check failed with exception: " + e.getMessage(), e);
-                if (manualCheck) {
+                if (forcePreview) {
+                    MAIN_HANDLER.post(() -> showToast(activity, "Could not fetch live GitHub release. Check connection or rate limit."));
+                } else if (manualCheck) {
                     MAIN_HANDLER.post(() -> showToast(activity, "Could not check for updates. Check connection."));
                 }
             }
@@ -407,7 +442,19 @@ public final class GitHubAppUpdater {
         float density = activity.getResources().getDisplayMetrics().density;
 
         if (scroll != null) {
-            scroll.setMaxHeight((int) (activity.getResources().getDisplayMetrics().heightPixels * 0.35f));
+            int usableHeight = activity.getResources().getDisplayMetrics().heightPixels;
+            View decor = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
+            if (decor != null) {
+                if (decor.getHeight() > 0) usableHeight = decor.getHeight();
+                androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(decor);
+                if (insets != null) {
+                    androidx.core.graphics.Insets bars = insets.getInsets(
+                            androidx.core.view.WindowInsetsCompat.Type.systemBars());
+                    usableHeight = Math.max(Math.round(280 * density), usableHeight - bars.top - bars.bottom);
+                }
+            }
+            scroll.setMaxHeight(Math.round(usableHeight * 0.58f));
+            scroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> scroll.syncFadingEdge());
         }
 
         titleView.setText("Update Available");
@@ -427,6 +474,9 @@ public final class GitHubAppUpdater {
 
         // Populate changelog bullet points with clean Markdown-to-Spannable parser
         renderMarkdownNotes(activity, notesList, release.rawBody, release.changelog);
+        if (scroll != null) {
+            scroll.post(scroll::syncFadingEdge);
+        }
 
         dialog.setOnShowListener(d -> {
             if (d instanceof BottomSheetDialog) {
@@ -507,12 +557,12 @@ public final class GitHubAppUpdater {
                 View child = notesList.getChildAt(i);
                 if (child != null) {
                     child.setAlpha(0f);
-                    child.setTranslationY(12 * density);
+                    child.setTranslationY(10 * density);
                     child.animate()
                             .alpha(1f)
                             .translationY(0f)
-                            .setStartDelay(200 + i * 40)
-                            .setDuration(340)
+                            .setStartDelay(200 + Math.min(i, 10) * 28L)
+                            .setDuration(300)
                             .setInterpolator(new DecelerateInterpolator(1.5f))
                             .start();
                 }
@@ -556,6 +606,11 @@ public final class GitHubAppUpdater {
 
         btnAction.setOnClickListener(v -> {
             if (isDownloading[0]) return;
+            if (release.downloadUrl == null || release.downloadUrl.isEmpty()) {
+                com.newtube.mobile.ui.common.Haptics.tick(v);
+                showToast(activity, "No APK asset is attached to " + release.tagName + " yet.");
+                return;
+            }
             com.newtube.mobile.ui.common.Haptics.tick(v);
             isDownloading[0] = true;
 
@@ -835,11 +890,26 @@ public final class GitHubAppUpdater {
         return ssb;
     }
 
+    private static boolean isRedundantHeaderLine(String text) {
+        if (text == null) return true;
+        String clean = text.replaceFirst("^#+\\s*", "").replaceAll("[*_`]+", "").trim();
+        if (clean.isEmpty()) return true;
+        String lower = clean.toLowerCase(java.util.Locale.ROOT);
+        if (lower.equals("gutube") || lower.matches("^gutube\\s+v?\\d+(?:\\.\\d+)*.*$")) {
+            return true;
+        }
+        return lower.equals("changelog") || lower.equals("release notes")
+                || lower.startsWith("what's new") || lower.startsWith("what’s new")
+                || lower.startsWith("whats new") || lower.startsWith("what's changed")
+                || lower.startsWith("what’s changed");
+    }
+
     /**
-     * Renders release notes line-by-line:
-     * - Dividers (---, ***, • ---) -> Native 1dp horizontal divider View (no raw --- text)
-     * - Headings (###, ##) -> Bold white section headers with proper top spacing
-     * - Bullets (* , - , • ) -> Indented bullet points with colored bullet prefix & 4dp line spacing
+     * Renders release notes line-by-line with razor-straight hanging-indent bullet rows:
+     * - Strips redundant app name ("GuTube") and "What's new..." lines already in the sheet header
+     * - Dividers (---, ***, • ---) -> Native 1dp horizontal divider View
+     * - Subheadings (###, ##) -> Compact section headers (10dp top margin) with subtle secondary styling
+     * - Bullets (* , - , • ) -> 14dp bullet slot + 4dp gap + match_parent text column (#CCFFFFFF, bold titles #FFFFFFFF)
      */
     private static void renderMarkdownNotes(Activity activity, LinearLayout container, String rawBody, List<String> fallbackChangelog) {
         container.removeAllViews();
@@ -848,11 +918,16 @@ public final class GitHubAppUpdater {
         if (rawBody == null || rawBody.trim().isEmpty()) {
             if (fallbackChangelog != null && !fallbackChangelog.isEmpty()) {
                 for (String note : fallbackChangelog) {
-                    container.addView(createBulletView(activity, parseInlineMarkdown(note), density));
+                    if (!isRedundantHeaderLine(note)) {
+                        container.addView(createBulletRow(activity, parseInlineMarkdown(note), density, true));
+                    }
                 }
-            } else {
-                container.addView(createBulletView(activity, new SpannableStringBuilder("Bug fixes and performance improvements."), density));
             }
+            if (container.getChildCount() == 0) {
+                container.addView(createBulletRow(activity,
+                        new SpannableStringBuilder("Bug fixes and performance improvements."), density, true));
+            }
+            trimLastRowBottomPadding(container);
             return;
         }
 
@@ -871,8 +946,8 @@ public final class GitHubAppUpdater {
                     View divider = new View(activity);
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, (int) Math.max(1, 1 * density));
-                    lp.topMargin = (int) (10 * density);
-                    lp.bottomMargin = (int) (10 * density);
+                    lp.topMargin = Math.round(8 * density);
+                    lp.bottomMargin = Math.round(8 * density);
                     divider.setLayoutParams(lp);
                     divider.setBackgroundColor(0x26FFFFFF);
                     container.addView(divider);
@@ -883,28 +958,28 @@ public final class GitHubAppUpdater {
             // 2. Headings: #, ##, ###, ####, etc.
             if (line.startsWith("#")) {
                 String headingText = line.replaceFirst("^#+\\s*", "").trim();
-                if (headingText.isEmpty() || headingText.equalsIgnoreCase("what's changed")
-                        || headingText.equalsIgnoreCase("changelog")) {
+                if (isRedundantHeaderLine(headingText)) {
                     continue;
                 }
                 TextView tv = new TextView(activity);
                 tv.setText(parseInlineMarkdown(headingText));
-                tv.setTextColor(0xFFFFFFFF);
-                tv.setTextSize(14.5f);
-                tv.setTypeface(Typeface.DEFAULT_BOLD);
+                tv.setTextColor(0xFFA5B4FC); // subtle accent tint
+                tv.setTextSize(13f);
+                tv.setTypeface(com.newtube.mobile.ui.common.AppFont.medium(activity));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.topMargin = (int) (12 * density);
-                lp.bottomMargin = (int) (4 * density);
+                lp.topMargin = hasAddedAnyView ? Math.round(10 * density) : 0;
+                lp.bottomMargin = Math.round(5 * density);
                 tv.setLayoutParams(lp);
-                tv.setShadowLayer(3f, 0f, 1f, 0x33000000);
                 container.addView(tv);
                 hasAddedAnyView = true;
                 continue;
             }
 
-            // Skip "Full Changelog" line
-            if (line.toLowerCase().startsWith("full changelog") || line.toLowerCase().startsWith("**full changelog")) {
+            // Skip "Full Changelog" or redundant top-level app/header lines
+            if (line.toLowerCase(java.util.Locale.ROOT).startsWith("full changelog")
+                    || line.toLowerCase(java.util.Locale.ROOT).startsWith("**full changelog")
+                    || isRedundantHeaderLine(line)) {
                 continue;
             }
 
@@ -924,8 +999,8 @@ public final class GitHubAppUpdater {
                     View divider = new View(activity);
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, (int) Math.max(1, 1 * density));
-                    lp.topMargin = (int) (10 * density);
-                    lp.bottomMargin = (int) (10 * density);
+                    lp.topMargin = Math.round(8 * density);
+                    lp.bottomMargin = Math.round(8 * density);
                     divider.setLayoutParams(lp);
                     divider.setBackgroundColor(0x26FFFFFF);
                     container.addView(divider);
@@ -933,38 +1008,68 @@ public final class GitHubAppUpdater {
                 continue;
             }
 
-            if (line.isEmpty()) {
+            if (line.isEmpty() || isRedundantHeaderLine(line)) {
                 continue;
             }
 
             SpannableStringBuilder content = parseInlineMarkdown(line);
-            if (isBullet) {
-                SpannableStringBuilder bulletSsb = new SpannableStringBuilder();
-                bulletSsb.append("•  ");
-                bulletSsb.setSpan(new ForegroundColorSpan(0xFFCBD5E1), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                bulletSsb.setSpan(new StyleSpan(Typeface.BOLD), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                bulletSsb.append(content);
-                container.addView(createBulletView(activity, bulletSsb, density));
-            } else {
-                container.addView(createBulletView(activity, content, density));
-            }
+            container.addView(createBulletRow(activity, content, density, isBullet));
             hasAddedAnyView = true;
         }
 
         if (!hasAddedAnyView) {
-            container.addView(createBulletView(activity, new SpannableStringBuilder("Bug fixes and performance improvements."), density));
+            container.addView(createBulletRow(activity,
+                    new SpannableStringBuilder("Bug fixes and performance improvements."), density, true));
+        }
+        trimLastRowBottomPadding(container);
+    }
+
+    private static void trimLastRowBottomPadding(LinearLayout container) {
+        int count = container.getChildCount();
+        if (count > 0) {
+            View last = container.getChildAt(count - 1);
+            last.setPadding(last.getPaddingLeft(), last.getPaddingTop(), last.getPaddingRight(), 0);
         }
     }
 
-    private static TextView createBulletView(Context context, CharSequence text, float density) {
-        TextView tv = new TextView(context);
-        tv.setText(text);
-        tv.setTextColor(0xFFCBD5E1); // Slate 300
-        tv.setTextSize(13.5f);
-        tv.setPadding(0, (int) (3 * density), 0, (int) (3 * density));
-        tv.setLineSpacing(4 * density, 1.0f); // 4dp line spacing extra
-        tv.setShadowLayer(3f, 0f, 1f, 0x33000000); // 0 1px 3px rgba(0,0,0,0.2)
-        return tv;
+    private static View createBulletRow(Context context, CharSequence text, float density, boolean showBullet) {
+        if (!showBullet) {
+            TextView tv = new TextView(context);
+            tv.setText(text);
+            tv.setTextColor(0xCCFFFFFF);
+            tv.setTextSize(13.5f);
+            tv.setLineSpacing(0f, 1.28f);
+            tv.setPadding(0, 0, 0, Math.round(7 * density));
+            return tv;
+        }
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.setPadding(0, 0, 0, Math.round(7 * density));
+
+        TextView bullet = new TextView(context);
+        bullet.setText("•");
+        bullet.setTextColor(0x99FFFFFF);
+        bullet.setTextSize(13.5f);
+        bullet.setTypeface(Typeface.DEFAULT_BOLD);
+        bullet.setLineSpacing(0f, 1.28f);
+        LinearLayout.LayoutParams bulletLp = new LinearLayout.LayoutParams(
+                Math.round(14 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+        bulletLp.setMarginEnd(Math.round(4 * density));
+        bullet.setLayoutParams(bulletLp);
+
+        TextView body = new TextView(context);
+        body.setText(text);
+        body.setTextColor(0xCCFFFFFF);
+        body.setTextSize(13.5f);
+        body.setLineSpacing(0f, 1.28f);
+        body.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        row.addView(bullet);
+        row.addView(body);
+        return row;
     }
 
     private static void deleteTempUpdateFile(Context context) {

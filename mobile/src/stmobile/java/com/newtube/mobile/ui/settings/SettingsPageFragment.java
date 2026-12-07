@@ -19,6 +19,9 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.AccessibilityDelegateCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -304,6 +307,17 @@ public final class SettingsPageFragment extends Fragment implements SettingsAdap
             icon.setImageResource(option.icon);
             icon.setVisibility(option.icon != 0 ? View.VISIBLE : View.GONE);
             int which = i;
+            boolean isChecked = i == current;
+            ViewCompat.setAccessibilityDelegate(view, new AccessibilityDelegateCompat() {
+                @Override
+                public void onInitializeAccessibilityNodeInfo(@NonNull View host,
+                        @NonNull AccessibilityNodeInfoCompat info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClassName(RadioButton.class.getName());
+                    info.setCheckable(true);
+                    info.setChecked(isChecked);
+                }
+            });
             view.setOnClickListener(v -> {
                 sheet.dismiss();
                 if (which != current) {

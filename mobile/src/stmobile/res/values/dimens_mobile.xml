@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- =========================================================================
+         GUTUBE Shorts Right-Side Action Rail (Manual Tuning Controls)
+         Adjust sizes, gaps, label typography, and screen margins below without
+         editing mobile_shorts_overlay.xml.
+         ========================================================================= -->
+    <dimen name="shorts_rail_icon_size">30dp</dimen>
+    <dimen name="shorts_rail_item_gap">18dp</dimen>
+    <dimen name="shorts_rail_label_gap">4dp</dimen>
+    <dimen name="shorts_rail_label_text_size">12sp</dimen>
+    <dimen name="shorts_rail_end_margin">12dp</dimen>
+    <dimen name="shorts_rail_bottom_margin">18dp</dimen>
+
     <!-- Target width of a video card; actual column count is computed at runtime
          from the screen width so portrait phones and tablets both get a sensible
          grid (mirrors the intent of GridFragmentHelper's column math, but driven by

@@ -12,6 +12,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.view.TextureView;
@@ -50,7 +51,8 @@ public final class AmbientGlow implements Runnable {
 
     private final View mHost;
     private final TextureView mVideo;
-    private final GlowDrawable mDrawable;
+    @Nullable private final GlowDrawable mDrawable;
+    @Nullable private final StageGlowDrawable mStageDrawable;
     private final FillDrawable mFill = new FillDrawable();
     private final BarDrawable mBar = new BarDrawable();
     @Nullable
@@ -78,10 +80,11 @@ public final class AmbientGlow implements Runnable {
     private boolean mHasSmoothed = false;
     private final AtomicBoolean mProcessing = new AtomicBoolean(false);
 
-    /** Until the user sets it: on in the dark theme, off in the light one (a glow on a white page). */
+    /** Until the user sets it: on in the dark theme on capable devices, off on light theme or entry-tier hardware. */
     public static boolean isOn(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON,
-                !com.newtube.mobile.ui.common.ThemeMode.isLight(context));
+        boolean defaultOn = !com.newtube.mobile.ui.common.ThemeMode.isLight(context)
+                && com.newtube.mobile.ui.common.DevicePerformancePolicy.allowAmbientGlowByDefault(context);
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, defaultOn);
     }
 
     public static void setOn(Context context, boolean on) {
@@ -96,8 +99,32 @@ public final class AmbientGlow implements Runnable {
         mHost = host;
         mVideo = video;
         mPlayingSupplier = isPlayingSupplier;
+        mStageDrawable = null;
         mDrawable = new GlowDrawable(pageColor, host.getResources().getDisplayMetrics().density);
         host.setBackground(mDrawable);
+    }
+
+    private AmbientGlow(@NonNull View glowHost, @NonNull TextureView video,
+                        @NonNull Rect cardBounds, @Nullable BooleanSupplier isPlayingSupplier) {
+        mHost = glowHost;
+        mVideo = video;
+        mPlayingSupplier = isPlayingSupplier;
+        mDrawable = null;
+        mStageDrawable = new StageGlowDrawable(cardBounds, glowHost.getResources().getDisplayMetrics().density);
+        glowHost.setBackground(mStageDrawable);
+    }
+
+    /** Translucent ambient aura behind the centered 16:9 cinema card in MeeTune Video mode. */
+    @NonNull
+    public static AmbientGlow forStageCard(@NonNull View glowHost, @NonNull TextureView video,
+                                           @NonNull Rect cardBounds, @Nullable BooleanSupplier isPlayingSupplier) {
+        return new AmbientGlow(glowHost, video, cardBounds, isPlayingSupplier);
+    }
+
+    public void updateStageCardBounds(@NonNull Rect cardBounds) {
+        if (mStageDrawable != null) {
+            mStageDrawable.setCardBounds(cardBounds);
+        }
     }
 
     public void setPlayingSupplier(@Nullable BooleanSupplier supplier) {
@@ -137,6 +164,14 @@ public final class AmbientGlow implements Runnable {
         mRunning = false;
         mHasSmoothed = false;
         mHost.removeCallbacks(this);
+        if (mDrawable != null) {
+            mDrawable.cancelFade();
+        }
+        if (mStageDrawable != null) {
+            mStageDrawable.cancelFade();
+        }
+        mFill.cancelFade();
+        mBar.cancelFade();
     }
 
     /** {@code area} (the video box) gets the ambient fill as its background; null gives it back black. */
@@ -252,7 +287,8 @@ public final class AmbientGlow implements Runnable {
 
                 mHost.post(() -> {
                     if (mRunning) {
-                        mDrawable.push(targetBuffer);
+                        if (mDrawable != null) mDrawable.push(targetBuffer);
+                        if (mStageDrawable != null) mStageDrawable.push(targetBuffer);
                         mFill.push(targetBuffer);
                         mBar.push(targetBuffer);
                     }
@@ -303,6 +339,13 @@ public final class AmbientGlow implements Runnable {
         @Nullable private Bitmap mPrevious;
         private float mMix = 1f;
         private ValueAnimator mFadeIn;
+
+        void cancelFade() {
+            if (mFadeIn != null) {
+                mFadeIn.cancel();
+                mFadeIn = null;
+            }
+        }
 
         FillDrawable() {
             ColorMatrix look = new ColorMatrix();
@@ -367,6 +410,13 @@ public final class AmbientGlow implements Runnable {
         @Nullable private Bitmap mPrevious;
         private float mMix = 1f;
         private ValueAnimator mFadeIn;
+
+        void cancelFade() {
+            if (mFadeIn != null) {
+                mFadeIn.cancel();
+                mFadeIn = null;
+            }
+        }
         private int mAlpha = 255; // the swipe down to the mini player fades it with the page
 
         BarDrawable() {
@@ -444,6 +494,13 @@ public final class AmbientGlow implements Runnable {
         private float mMix = 1f;
         private ValueAnimator mFadeIn;
 
+        void cancelFade() {
+            if (mFadeIn != null) {
+                mFadeIn.cancel();
+                mFadeIn = null;
+            }
+        }
+
         GlowDrawable(int pageColor, float density) {
             mPageColor = pageColor;
             mDensity = density;
@@ -512,5 +569,110 @@ public final class AmbientGlow implements Runnable {
         public int getOpacity() {
             return PixelFormat.OPAQUE;
         }
+    }
+
+    /** Translucent ambient bloom radiating above & below the 16:9 video card over blurred art/scrim. */
+    private static final class StageGlowDrawable extends Drawable {
+        private final Paint mFrame = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Paint mVignette = new Paint();
+        private final Rect mCardBounds = new Rect();
+        private final RectF mDrawRect = new RectF();
+        private final float mPadV;
+        private final float mPadH;
+        @Nullable private Bitmap mCurrent;
+        @Nullable private Bitmap mPrevious;
+        private float mMix = 1f;
+        @Nullable private ValueAnimator mFadeIn;
+
+        void cancelFade() {
+            if (mFadeIn != null) {
+                mFadeIn.cancel();
+                mFadeIn = null;
+            }
+        }
+
+        StageGlowDrawable(@NonNull Rect cardBounds, float density) {
+            mCardBounds.set(cardBounds);
+            mPadV = 96f * density;
+            mPadH = 24f * density;
+            ColorMatrix look = new ColorMatrix();
+            look.setSaturation(1.85f);
+            ColorMatrix dim = new ColorMatrix();
+            dim.setScale(0.95f, 0.95f, 0.95f, 1f);
+            look.postConcat(dim);
+            mFrame.setColorFilter(new ColorMatrixColorFilter(look));
+            mVignette.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            rebuildMask();
+        }
+
+        void setCardBounds(@NonNull Rect bounds) {
+            if (!mCardBounds.equals(bounds)) {
+                mCardBounds.set(bounds);
+                rebuildMask();
+                invalidateSelf();
+            }
+        }
+
+        private void rebuildMask() {
+            if (mCardBounds.isEmpty()) return;
+            float top = mCardBounds.top - mPadV;
+            float bottom = mCardBounds.bottom + mPadV;
+            mDrawRect.set(mCardBounds.left - mPadH, top, mCardBounds.right + mPadH, bottom);
+            float h = Math.max(1f, bottom - top);
+            float inStop = Math.min(0.45f, mPadV / h);
+            float outStop = Math.max(0.55f, 1f - mPadV / h);
+            mVignette.setShader(new LinearGradient(
+                    0f, top, 0f, bottom,
+                    new int[] {0x00000000, 0xCC000000, 0xD9000000, 0x00000000},
+                    new float[] {0f, inStop, outStop, 1f},
+                    Shader.TileMode.CLAMP));
+        }
+
+        void push(Bitmap frame) {
+            mPrevious = mCurrent;
+            mCurrent = frame;
+            if (mFadeIn != null) {
+                mFadeIn.cancel();
+            }
+            mFadeIn = ValueAnimator.ofFloat(0f, 1f).setDuration(mPrevious == null ? FADE_MS / 2 : FADE_MS);
+            mFadeIn.setInterpolator(INTERPOLATOR);
+            mFadeIn.addUpdateListener(a -> {
+                mMix = (float) a.getAnimatedValue();
+                invalidateSelf();
+            });
+            mFadeIn.start();
+        }
+
+        @Override
+        protected void onBoundsChange(@NonNull Rect bounds) {
+            super.onBoundsChange(bounds);
+            if (mCardBounds.isEmpty() && !bounds.isEmpty()) {
+                int cy = Math.round(bounds.height() * 0.36f);
+                int halfH = Math.round(bounds.width() * 9f / 32f);
+                mCardBounds.set(bounds.left, cy - halfH, bounds.right, cy + halfH);
+                rebuildMask();
+            }
+        }
+
+        @Override
+        public void draw(@NonNull Canvas canvas) {
+            if (mCurrent == null || mDrawRect.isEmpty()) return;
+            Rect bounds = getBounds();
+            int layer = canvas.saveLayer(bounds.left, bounds.top, bounds.right, bounds.bottom, null);
+            if (mPrevious != null && mMix < 1f) {
+                mFrame.setAlpha(255);
+                canvas.drawBitmap(mPrevious, null, mDrawRect, mFrame);
+            }
+            mFrame.setAlpha(mMix >= 1f ? 255 : Math.round(255 * mMix));
+            canvas.drawBitmap(mCurrent, null, mDrawRect, mFrame);
+            if (mVignette.getShader() != null) {
+                canvas.drawRect(mDrawRect, mVignette);
+            }
+            canvas.restoreToCount(layer);
+        }
+
+        @Override public void setAlpha(int alpha) { }
+        @Override public void setColorFilter(@Nullable ColorFilter colorFilter) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }

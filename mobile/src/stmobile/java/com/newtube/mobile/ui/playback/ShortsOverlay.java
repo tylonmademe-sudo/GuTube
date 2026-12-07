@@ -2,6 +2,8 @@ package com.newtube.mobile.ui.playback;
 
 import com.airbnb.lottie.LottieAnimationView;
 
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.Configuration;
@@ -15,6 +17,7 @@ import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.SeekBar;
@@ -86,6 +89,7 @@ final class ShortsOverlay {
         View like;
         View dislike;
         View share;
+        View save;
         View download;
         View subscribe;
         View channel;
@@ -114,6 +118,7 @@ final class ShortsOverlay {
     private static final int PORTRAIT_H = 1280;
     /** Shorts left in the queue when the next page is asked for. */
     private static final int QUEUE_LOW = 8;
+    private static final int LIKED_HEART_TINT = 0xFFFF2D55;
 
     private final View mOverlay;
     private final View mVideo;
@@ -125,10 +130,17 @@ final class ShortsOverlay {
     private final TextView mSubscribe;
     private final TextView mSeekTime;
     private final ImageView mLikeIcon;
-    private final ImageView mDislikeIcon;
+    private final ImageView mSaveIcon;
+    private final TextView mSaveLabel;
+    private final CountUp mLikesCountUp;
+    private final CountUp mCommentsCountUp;
+    private final CountUp mMetaCountUp;
+    private final List<Runnable> mDetachCleanups = new java.util.ArrayList<>();
     private final ImageView mAvatar;
     private final ImageView mFlash;
     private final LottieAnimationView mHeart;
+    private boolean mLiked;
+    private boolean mMuted;
     private final ImageView mPeek;
     /** GUTUBE(shorts peek): the next short's real first frame, over its thumbnail (ShortsPeekPlayer). */
     private final TextureView mPeekFrame;
@@ -145,6 +157,16 @@ final class ShortsOverlay {
     private final TextView mHeader;
     private final View mDownload;
     private final View mMute;
+    @Nullable
+    private final ImageView mVolumeOn;
+    @Nullable
+    private final ImageView mVolumeOff;
+    @Nullable
+    private AnimatorSet mMuteOutAnim;
+    @Nullable
+    private AnimatorSet mMuteInAnim;
+    @Nullable
+    private ObjectAnimator mMuteShakeAnim;
     private final View mSearch;
     private final View mBack;
     private boolean mIsPlaying = true;
@@ -191,7 +213,8 @@ final class ShortsOverlay {
         mSubscribe = root.findViewById(R.id.mobile_shorts_subscribe);
         mSeekTime = root.findViewById(R.id.mobile_shorts_seek_time);
         mLikeIcon = root.findViewById(R.id.mobile_shorts_like);
-        mDislikeIcon = root.findViewById(R.id.mobile_shorts_dislike);
+        mSaveIcon = root.findViewById(R.id.mobile_shorts_save);
+        mSaveLabel = root.findViewById(R.id.mobile_shorts_save_label);
         mAvatar = root.findViewById(R.id.mobile_shorts_avatar);
         mFlash = root.findViewById(R.id.mobile_shorts_flash);
         mHeart = root.findViewById(R.id.mobile_shorts_heart);
@@ -206,9 +229,9 @@ final class ShortsOverlay {
         mProgress = root.findViewById(R.id.mobile_shorts_progress);
         ShortsSeen.load(root.getContext());
 
-        forward(R.id.mobile_shorts_like, watch.like);
-        forward(R.id.mobile_shorts_dislike, watch.dislike);
-        forward(R.id.mobile_shorts_share, watch.share);
+        forward(R.id.mobile_shorts_like_group, watch.like);
+        forward(R.id.mobile_shorts_share_group, watch.share);
+        forward(R.id.mobile_shorts_save_group, watch.save);
         forward(R.id.mobile_shorts_download, watch.download);
         forward(R.id.mobile_shorts_subscribe, watch.subscribe);
         // The avatar and the name open the channel (#12: with no click of their own the tap fell
@@ -218,14 +241,19 @@ final class ShortsOverlay {
         mHeader = mOverlay.findViewById(R.id.mobile_shorts_header);
         mDownload = mOverlay.findViewById(R.id.mobile_shorts_download);
         mMute = mOverlay.findViewById(R.id.mobile_shorts_mute);
+        mVolumeOn = mMute != null ? mMute.findViewById(R.id.mobile_shorts_volume_on) : null;
+        mVolumeOff = mMute != null ? mMute.findViewById(R.id.mobile_shorts_volume_off) : null;
         mSearch = mOverlay.findViewById(R.id.mobile_shorts_search);
         mBack = mOverlay.findViewById(R.id.mobile_shorts_back);
 
-        mOverlay.findViewById(R.id.mobile_shorts_comments).setOnClickListener(v -> mHost.openShortsComments());
-        mOverlay.findViewById(R.id.mobile_shorts_more).setOnClickListener(v -> mHost.openShortsMore());
+        mOverlay.findViewById(R.id.mobile_shorts_comments_group).setOnClickListener(v -> mHost.openShortsComments());
+        mOverlay.findViewById(R.id.mobile_shorts_more_group).setOnClickListener(v -> mHost.openShortsMore());
         mOverlay.findViewById(R.id.mobile_shorts_back).setOnClickListener(v -> mHost.exitShorts());
         mOverlay.findViewById(R.id.mobile_shorts_search).setOnClickListener(v -> mHost.openShortsSearch());
-        mOverlay.findViewById(R.id.mobile_shorts_mute).setOnClickListener(v -> showMuted(mHost.toggleShortsMute()));
+        if (mMute != null) {
+            mMute.setOnClickListener(v -> showMuted(mHost.toggleShortsMute(), true));
+        }
+        showMuted(false, false);
 
         // GUTUBE(shorts header): no pill; the word itself is glass, frosted white that thins toward
         // its foot (a vertical gradient over one line), with a soft shadow to read over any short.
@@ -270,15 +298,49 @@ final class ShortsOverlay {
             }
         });
 
-        CountUp likes = new CountUp(mLikes);
-        CountUp comments = new CountUp(mComments);
-        CountUp meta = new CountUp(mMeta);
-        mirror(watch.likeCount, text -> likes.show(isCount(text) ? text
-                : mLikes.getContext().getString(R.string.mobile_watch_like), currentId()));
-        mirror(watch.commentsCount, text -> comments.show(isCount(text) ? text
-                : mComments.getContext().getString(R.string.mobile_comments_title), currentId()));
-        mirror(watch.meta, text -> meta.show(text, currentId()));
+        mLikesCountUp = new CountUp(mLikes);
+        mCommentsCountUp = new CountUp(mComments);
+        mMetaCountUp = new CountUp(mMeta);
+        mirror(watch.likeCount, text -> syncLikeCount(text));
+        mirror(watch.commentsCount, text -> syncCommentsCount(text));
+        mirror(watch.meta, text -> mMetaCountUp.show(text, currentId()));
         mirror(watch.subscribeLabel, mSubscribe::setText);
+        mOverlay.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(@NonNull View v) {
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(@NonNull View v) {
+                cancelHeart();
+                mLikesCountUp.cancel();
+                mCommentsCountUp.cancel();
+                mMetaCountUp.cancel();
+                if (mMuteOutAnim != null) {
+                    mMuteOutAnim.cancel();
+                    mMuteOutAnim = null;
+                }
+                if (mMuteInAnim != null) {
+                    mMuteInAnim.cancel();
+                    mMuteInAnim = null;
+                }
+                if (mMuteShakeAnim != null) {
+                    mMuteShakeAnim.cancel();
+                    mMuteShakeAnim = null;
+                }
+                if (mMute != null) mMute.animate().cancel();
+                if (mVolumeOn != null) mVolumeOn.animate().cancel();
+                if (mVolumeOff != null) mVolumeOff.animate().cancel();
+                mOverlay.removeCallbacks(mOpenPaged);
+                mOverlay.removeCallbacks(mUncover);
+                mOverlay.removeCallbacks(mHidePeek);
+                mOverlay.removeCallbacks(mPreloadNeighbours);
+                for (Runnable cleanup : mDetachCleanups) {
+                    cleanup.run();
+                }
+                mDetachCleanups.clear();
+            }
+        });
     }
 
     /** The portrait still of a short - one request shape for the peek, its preload and the host's still. */
@@ -406,8 +468,12 @@ final class ShortsOverlay {
             mChannel.setText(item.getAuthor());
             mTitle.setText(item.getTitle());
             if (fresh) {
+                resetLikeScale();
                 setLiked(false);
                 setDisliked(false);
+                setSaved(false);
+                showMuted(mMuted, false);
+                syncWatchCounts();
                 com.newtube.mobile.ui.common.UsageStats.videoOpened();
                 mTitle.setMaxLines(2);
                 com.bumptech.glide.Glide.with(mAvatar).clear(mAvatar);
@@ -468,24 +534,74 @@ final class ShortsOverlay {
     }
 
     void setLiked(boolean liked) {
+        mLiked = liked;
         if (mLikeIcon != null) {
             mLikeIcon.setSelected(liked);
-            mLikeIcon.setImageResource(liked ? R.drawable.ic_watch_thumb_up : R.drawable.ic_watch_thumb_up_outline);
+            mLikeIcon.setImageResource(liked
+                    ? R.drawable.ic_shorts_like_filled_rounded
+                    : R.drawable.ic_shorts_like_outline_rounded);
+            mLikeIcon.setImageTintList(android.content.res.ColorStateList.valueOf(
+                    liked ? LIKED_HEART_TINT : android.graphics.Color.WHITE));
+            if (!liked) {
+                resetLikeScale();
+            }
         }
-        if (liked && mDislikeIcon != null) {
-            mDislikeIcon.setSelected(false);
-            mDislikeIcon.setImageResource(R.drawable.ic_watch_thumb_down_outline);
+    }
+
+    void popLikeIcon() {
+        if (mLikeIcon == null) {
+            return;
+        }
+        mLikeIcon.animate().cancel();
+        mLikeIcon.setScaleX(1f);
+        mLikeIcon.setScaleY(1f);
+        mLikeIcon.animate()
+                .scaleX(1.18f)
+                .scaleY(1.18f)
+                .setDuration(110)
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(() -> {
+                    if (mLikeIcon != null && mLiked) {
+                        mLikeIcon.animate()
+                                .scaleX(1f)
+                                .scaleY(1f)
+                                .setDuration(170)
+                                .setInterpolator(new OvershootInterpolator(2.0f))
+                                .start();
+                    } else {
+                        resetLikeScale();
+                    }
+                })
+                .start();
+    }
+
+    private void resetLikeScale() {
+        if (mLikeIcon != null) {
+            mLikeIcon.animate().cancel();
+            mLikeIcon.setScaleX(1f);
+            mLikeIcon.setScaleY(1f);
         }
     }
 
     void setDisliked(boolean disliked) {
-        if (mDislikeIcon != null) {
-            mDislikeIcon.setSelected(disliked);
-            mDislikeIcon.setImageResource(disliked ? R.drawable.ic_watch_thumb_down : R.drawable.ic_watch_thumb_down_outline);
-        }
         if (disliked && mLikeIcon != null) {
+            mLiked = false;
             mLikeIcon.setSelected(false);
-            mLikeIcon.setImageResource(R.drawable.ic_watch_thumb_up_outline);
+            mLikeIcon.setImageResource(R.drawable.ic_shorts_like_outline_rounded);
+            mLikeIcon.setImageTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
+            resetLikeScale();
+        }
+    }
+
+    void setSaved(boolean saved) {
+        if (mSaveIcon != null) {
+            mSaveIcon.setSelected(saved);
+            mSaveIcon.setImageResource(saved
+                    ? R.drawable.ic_shorts_save_rounded
+                    : R.drawable.ic_shorts_save_outline_rounded);
+        }
+        if (mSaveLabel != null) {
+            mSaveLabel.setText(saved ? R.string.mobile_watch_saved : R.string.mobile_watch_save);
         }
     }
 
@@ -563,8 +679,9 @@ final class ShortsOverlay {
         return mLikeIcon;
     }
 
+    @Nullable
     View dislikeIcon() {
-        return mDislikeIcon;
+        return null;
     }
 
     View subscribeButton() {
@@ -764,6 +881,7 @@ final class ShortsOverlay {
         mOverlay.removeCallbacks(mOpenPaged);
         openPaged(); // a slide cut short before its open: open now
         mPaging = false;
+        resetLikeScale();
         mProgress.setProgress(0);
         applyProgressColor();
         // The thumbnail now fills the screen: it stays there, over the new short's opening video,
@@ -950,6 +1068,34 @@ final class ShortsOverlay {
         return String.format(Locale.US, "%d:%02d", s / 60, s % 60);
     }
 
+    private void syncLikeCount(@Nullable CharSequence text) {
+        if (mLikes == null) {
+            return;
+        }
+        mLikesCountUp.show(isCount(text) ? text
+                : mLikes.getContext().getString(R.string.mobile_watch_like), currentId());
+    }
+
+    private void syncCommentsCount(@Nullable CharSequence text) {
+        if (mComments == null) {
+            return;
+        }
+        mCommentsCountUp.show(isCount(text) ? text
+                : mComments.getContext().getString(R.string.mobile_comments_title), currentId());
+    }
+
+    private void syncWatchCounts() {
+        if (mWatch.likeCount != null) {
+            syncLikeCount(mWatch.likeCount.getText());
+        }
+        if (mWatch.commentsCount != null) {
+            syncCommentsCount(mWatch.commentsCount.getText());
+        }
+        if (mWatch.meta != null) {
+            mMetaCountUp.show(mWatch.meta.getText(), currentId());
+        }
+    }
+
     /** A count has digits; the placeholder and "N/A" (counts hidden by the channel) don't. */
     private static boolean isCount(@Nullable CharSequence text) {
         return text != null && text.toString().matches(".*\\d.*");
@@ -968,11 +1114,14 @@ final class ShortsOverlay {
      * GUTUBE(shorts counts): a short's count runs up from 0 to itself (fast, easing out) the first
      * time it shows for that short, "2.7K" as 0.0K..2.7K; later changes (a like) just change.
      */
-    private static final class CountUp {
+    static final class CountUp {
         private static final long DURATION_MS = 600;
         private static final java.util.regex.Pattern NUMBER = java.util.regex.Pattern.compile("\\d+(?:[.,]\\d+)*");
 
         private final TextView mView;
+        private final StringBuilder mBuf = new StringBuilder(24);
+        private final StringBuilder mLastShown = new StringBuilder(24);
+        private final char[] mDigits = new char[32];
         @Nullable
         private String mShownFor;
         @Nullable
@@ -982,6 +1131,13 @@ final class ShortsOverlay {
 
         CountUp(TextView view) {
             mView = view;
+        }
+
+        void cancel() {
+            if (mRun != null) {
+                mRun.cancel();
+                mRun = null;
+            }
         }
 
         void show(@Nullable CharSequence text, @Nullable String videoId) {
@@ -996,6 +1152,10 @@ final class ShortsOverlay {
             }
             java.util.regex.Matcher m = text != null ? NUMBER.matcher(text) : null;
             if (m == null || !m.find() || videoId == null || videoId.equals(mShownFor)) {
+                mLastShown.setLength(0);
+                if (text != null) {
+                    mLastShown.append(text);
+                }
                 mView.setText(text);
                 return;
             }
@@ -1007,32 +1167,102 @@ final class ShortsOverlay {
             char point = decimals > 0 ? num.charAt(sep) : '.';
             char group = decimals == 0 && sep >= 0 ? num.charAt(sep) : point == '.' ? ',' : '.';
             double target = Double.parseDouble(num.replace(String.valueOf(group), "").replace(point, '.'));
-            String format = (num.indexOf(group) >= 0 ? "%,." : "%.") + decimals + "f";
-            CharSequence before = text.subSequence(0, m.start());
-            CharSequence after = text.subSequence(m.end(), text.length());
+            boolean hasGrouping = num.indexOf(group) >= 0;
+            int matchStart = m.start();
+            int matchEnd = m.end();
+            mLastShown.setLength(0);
             mRun = ValueAnimator.ofFloat(0f, 1f).setDuration(DURATION_MS);
             mRun.setInterpolator(new DecelerateInterpolator(2f));
-            mRun.addUpdateListener(a -> {
-                if (a.getAnimatedFraction() >= 1f) {
-                    mView.setText(text); // exactly the source's text at the end
-                    return;
-                }
-                char[] digits = String.format(Locale.US, format, target * a.getAnimatedFraction()).toCharArray();
-                for (int i = 0; i < digits.length; i++) {
-                    digits[i] = digits[i] == ',' ? group : digits[i] == '.' ? point : digits[i];
-                }
-                mView.setText(before + new String(digits) + after);
-            });
+            mRun.addUpdateListener(a -> applyFrame(text, matchStart, matchEnd, target, decimals, point, group, hasGrouping, a.getAnimatedFraction()));
             mRun.start();
+        }
+
+        void applyFrame(
+                CharSequence text,
+                int matchStart,
+                int matchEnd,
+                double target,
+                int decimals,
+                char point,
+                char group,
+                boolean hasGrouping,
+                float fraction) {
+            if (fraction >= 1f) {
+                if (!TextUtils.equals(mLastShown, text)) {
+                    mLastShown.setLength(0);
+                    mLastShown.append(text);
+                    mView.setText(text); // exactly the source's text at the end
+                }
+                return;
+            }
+            mBuf.setLength(0);
+            if (matchStart > 0) {
+                mBuf.append(text, 0, matchStart);
+            }
+            appendFormattedNumber(mBuf, target * Math.max(0f, fraction), decimals, point, group, hasGrouping, mDigits);
+            if (matchEnd < text.length()) {
+                mBuf.append(text, matchEnd, text.length());
+            }
+            if (TextUtils.equals(mBuf, mLastShown)) {
+                return;
+            }
+            mLastShown.setLength(0);
+            mLastShown.append(mBuf);
+            mView.setText(mBuf.toString());
+        }
+
+        private static void appendFormattedNumber(
+                StringBuilder out,
+                double value,
+                int decimals,
+                char point,
+                char group,
+                boolean hasGrouping,
+                char[] scratch) {
+            int clampedDecimals = Math.min(decimals, 9);
+            long scale = 1L;
+            for (int i = 0; i < clampedDecimals; i++) {
+                scale *= 10L;
+            }
+            long scaled = Math.round(value * scale);
+            long intPart = scaled / scale;
+            long fracPart = scaled % scale;
+
+            int len = 0;
+            int groupDigits = 0;
+            if (intPart == 0L) {
+                scratch[len++] = '0';
+            } else {
+                while (intPart > 0L && len < scratch.length) {
+                    if (hasGrouping && groupDigits == 3) {
+                        scratch[len++] = group;
+                        groupDigits = 0;
+                    }
+                    scratch[len++] = (char) ('0' + (intPart % 10L));
+                    intPart /= 10L;
+                    groupDigits++;
+                }
+            }
+            for (int i = len - 1; i >= 0; i--) {
+                out.append(scratch[i]);
+            }
+            if (clampedDecimals > 0) {
+                out.append(point);
+                long divisor = scale / 10L;
+                while (divisor > 0L) {
+                    out.append((char) ('0' + ((fracPart / divisor) % 10L)));
+                    divisor /= 10L;
+                }
+            }
         }
     }
 
-    private static void mirror(@Nullable TextView source, OnText target) {
+    private void mirror(@Nullable TextView source, OnText target) {
         if (source == null) {
             return;
         }
         target.set(source.getText());
-        source.addTextChangedListener(new TextWatcher() {
+        TextWatcher watcher = new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
             }
@@ -1045,19 +1275,108 @@ final class ShortsOverlay {
             public void afterTextChanged(Editable s) {
                 target.set(s);
             }
-        });
+        };
+        source.addTextChangedListener(watcher);
+        mDetachCleanups.add(() -> source.removeTextChangedListener(watcher));
     }
 
-    /** The mute button's look: crossed out while the shorts are muted. */
+    /** The mute button's look: dual-layer morph between volume_on and no_sound (~340ms when toggled). */
     void showMuted(boolean muted) {
-        ImageView mute = mOverlay.findViewById(R.id.mobile_shorts_mute);
-        mute.setImageResource(muted ? R.drawable.ic_player_volume_off : R.drawable.ic_player_volume_up);
-        mute.setContentDescription(mute.getContext().getString(
+        showMuted(muted, false);
+    }
+
+    private void showMuted(boolean muted, boolean animate) {
+        mMuted = muted;
+        if (mMute == null) {
+            return;
+        }
+        mMute.setContentDescription(mMute.getContext().getString(
                 muted ? R.string.mobile_shorts_unmute : R.string.mobile_shorts_mute));
+        if (mMuteOutAnim != null) {
+            mMuteOutAnim.cancel();
+            mMuteOutAnim = null;
+        }
+        if (mMuteInAnim != null) {
+            mMuteInAnim.cancel();
+            mMuteInAnim = null;
+        }
+        if (mMuteShakeAnim != null) {
+            mMuteShakeAnim.cancel();
+            mMuteShakeAnim = null;
+        }
+        mMute.animate().cancel();
+        mMute.setTranslationX(0f);
+        if (mVolumeOn == null || mVolumeOff == null) {
+            return;
+        }
+        mVolumeOn.animate().cancel();
+        mVolumeOff.animate().cancel();
+
+        ImageView in = muted ? mVolumeOff : mVolumeOn;
+        ImageView out = muted ? mVolumeOn : mVolumeOff;
+        if (!animate) {
+            in.setAlpha(1f);
+            in.setScaleX(1f);
+            in.setScaleY(1f);
+            in.setRotation(0f);
+            out.setAlpha(0f);
+            out.setScaleX(0.45f);
+            out.setScaleY(0.45f);
+            out.setRotation(0f);
+            return;
+        }
+
+        float outRot = muted ? -24f : 24f;
+        float inStartRot = muted ? 24f : -24f;
+
+        mMuteOutAnim = new AnimatorSet();
+        mMuteOutAnim.playTogether(
+                ObjectAnimator.ofFloat(out, View.SCALE_X, out.getScaleX(), 0.45f),
+                ObjectAnimator.ofFloat(out, View.SCALE_Y, out.getScaleY(), 0.45f),
+                ObjectAnimator.ofFloat(out, View.ROTATION, out.getRotation(), outRot),
+                ObjectAnimator.ofFloat(out, View.ALPHA, out.getAlpha(), 0f)
+        );
+        mMuteOutAnim.setDuration(220);
+        mMuteOutAnim.setInterpolator(new PathInterpolator(0.4f, 0f, 0.2f, 1f));
+        mMuteOutAnim.start();
+
+        in.setAlpha(0f);
+        in.setScaleX(0.45f);
+        in.setScaleY(0.45f);
+        in.setRotation(inStartRot);
+
+        ObjectAnimator fadeIn = ObjectAnimator.ofFloat(in, View.ALPHA, 0f, 1f);
+        fadeIn.setInterpolator(new DecelerateInterpolator());
+        ObjectAnimator scaleX = ObjectAnimator.ofFloat(in, View.SCALE_X, 0.45f, 1f);
+        ObjectAnimator scaleY = ObjectAnimator.ofFloat(in, View.SCALE_Y, 0.45f, 1f);
+        ObjectAnimator rotateIn = ObjectAnimator.ofFloat(in, View.ROTATION, inStartRot, 0f);
+        OvershootInterpolator spring = new OvershootInterpolator(1.45f);
+        scaleX.setInterpolator(spring);
+        scaleY.setInterpolator(spring);
+        rotateIn.setInterpolator(spring);
+
+        mMuteInAnim = new AnimatorSet();
+        mMuteInAnim.playTogether(fadeIn, scaleX, scaleY, rotateIn);
+        mMuteInAnim.setStartDelay(40);
+        mMuteInAnim.setDuration(300);
+        mMuteInAnim.start();
+
+        if (muted) {
+            float dp = mMute.getResources().getDisplayMetrics().density;
+            mMuteShakeAnim = ObjectAnimator.ofFloat(mMute, View.TRANSLATION_X,
+                    0f, -3f * dp, 3f * dp, -1.8f * dp, 1.2f * dp, 0f);
+            mMuteShakeAnim.setStartDelay(40);
+            mMuteShakeAnim.setDuration(280);
+            mMuteShakeAnim.setInterpolator(new DecelerateInterpolator());
+            mMuteShakeAnim.start();
+        }
     }
 
     private void forward(int id, @Nullable View target) {
         View button = mOverlay.findViewById(id);
+        if (button == null) {
+            return;
+        }
         if (target == null) {
             button.setVisibility(View.GONE);
         } else {

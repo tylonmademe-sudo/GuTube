@@ -118,7 +118,7 @@ public final class CarMusic {
     /** Blocking. Signed out, whether the song is in the phone's Liked music playlist. */
     public static boolean liked(@NonNull Context context, @NonNull String videoId) throws Exception {
         if (signedIn(context)) {
-            return MusicApi.liked(context, videoId);
+            return MeeTuneAccountBridge.isLiked(context, videoId);
         }
         String playlist = phoneLiked(context, false);
         if (playlist != null) {
@@ -140,7 +140,7 @@ public final class CarMusic {
     public static void like(@NonNull Context context, @NonNull String videoId, @Nullable String title,
                             @Nullable String artist, @Nullable String art, boolean like) throws Exception {
         if (signedIn(context)) {
-            MusicApi.rate(context, videoId, like ? "like" : "removelike");
+            MeeTuneAccountBridge.rate(context, videoId, like ? "like" : "removelike");
             return;
         }
         String playlist = phoneLiked(context, like);

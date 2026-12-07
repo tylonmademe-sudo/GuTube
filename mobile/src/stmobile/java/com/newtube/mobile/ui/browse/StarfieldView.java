@@ -134,14 +134,29 @@ public class StarfieldView extends View {
     }
 
     @Override
-    protected void onVisibilityChanged(@NonNull View changedView, int visibility) {
-        super.onVisibilityChanged(changedView, visibility);
-        if (visibility == VISIBLE) {
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        mLastFrameNanos = 0L;
+        if (visibility == VISIBLE && getVisibility() == VISIBLE) {
             start();
         } else {
             stop();
         }
     }
+
+    @Override
+    protected void onVisibilityChanged(@NonNull View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE) {
+            mLastFrameNanos = 0L;
+            start();
+        } else {
+            mLastFrameNanos = 0L;
+            stop();
+        }
+    }
+
+    private long mLastFrameNanos = 0L;
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
@@ -151,6 +166,10 @@ public class StarfieldView extends View {
             return;
         }
 
+        long nowNanos = android.os.SystemClock.elapsedRealtimeNanos();
+        float dt = mLastFrameNanos == 0L ? 1f : Math.min(3f, Math.max(0.25f, (nowNanos - mLastFrameNanos) / 16_666_667f));
+        mLastFrameNanos = nowNanos;
+
         // Draw nebular glow
         if (mNebulaShader != null) {
             canvas.drawRect(0, 0, w, h, mNebulaPaint);
@@ -159,9 +178,9 @@ public class StarfieldView extends View {
         // Draw and update stars
         for (int i = 0; i < mStars.size(); i++) {
             Star s = mStars.get(i);
-            s.twinklePhase += s.twinkleSpeed;
-            s.x += s.vx;
-            s.y += s.vy;
+            s.twinklePhase += s.twinkleSpeed * dt;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
 
             // Wrap around bounds
             if (s.y < -5 * mDensity) s.y = h + 5 * mDensity;

@@ -52,6 +52,19 @@ public final class SeekThumb extends Activity {
         }
     }
 
+    private static final java.util.concurrent.ExecutorService LOAD_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "seek-thumb-io"));
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Decodes {@link #load(Context)} off the main thread and delivers the result on main. */
+    static void loadAsync(Context context, androidx.core.util.Consumer<Drawable> callback) {
+        Context app = context.getApplicationContext();
+        LOAD_EXEC.execute(() -> {
+            Drawable d = load(app);
+            MAIN.post(() -> callback.accept(d));
+        });
+    }
+
     /** A new drawable each call (an animated one keeps a single callback, so one per bar). */
     @Nullable
     static Drawable load(Context context) {

@@ -61,7 +61,7 @@ public class GlassView extends FrameLayout {
     /** How far past an edge {@link #setBlurReach} looks: the blur's whole kernel. */
     public static final float BLUR_REACH_DP = 2 * LiquidGlassEngine.BLUR_CHROME_DP;
 
-    private final float mCorner;
+    private float mCorner;
     private int mTint;
     /** Liquid: lens and specular rim (floating pills). Off: a flat frosted bar (top bar). */
     private boolean mLiquid;
@@ -71,8 +71,20 @@ public class GlassView extends FrameLayout {
     private final Paint mRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mInnerGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mCssGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int mStrokeColor;
     private float mStrokeWidth;
+    private float mSaturation = LiquidGlassEngine.SATURATION_CHROME;
+    private boolean mCssFrostedMode;
+    private boolean mSmokedGlassMode;
+    private int mSmokedFallbackTint = 0xCC141416;
+    private boolean mOpenBottomFadeMode;
+    private float mCssGlowBlurDp;
+    private float mCssGlowSpreadDp;
+    private int mCssGlowColor;
+    private final Paint mOpenBottomMaskPaint = new Paint();
+    private static final float[] OPEN_BOTTOM_STOPS = {0.0f, 0.44f, 0.88f, 1.0f};
+    private static final int[] OPEN_BOTTOM_COLORS = {0xFFFFFFFF, 0xFFFFFFFF, 0x00FFFFFF, 0x00FFFFFF};
     private final RectF mRimRect = new RectF();
     private final Path mClipPath = new Path();
     private final Spotlight mSpotlight;
@@ -122,6 +134,7 @@ public class GlassView extends FrameLayout {
         mStrokeWidth = a.getDimension(R.styleable.GlassView_glassStrokeWidth, 1f * mDensity);
         a.recycle();
         mFadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+        mOpenBottomMaskPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
 
         mBorderPaint.setStyle(Paint.Style.STROKE);
         mBorderPaint.setStrokeWidth(mStrokeWidth);
@@ -259,6 +272,107 @@ public class GlassView extends FrameLayout {
         invalidate();
     }
 
+    public void setSaturation(float saturation) {
+        if (mSaturation != saturation) {
+            mSaturation = saturation;
+            mEffectW = -1;
+            invalidate();
+        }
+    }
+
+    public void setCornerRadiusDp(float dp) {
+        float next = Math.max(0f, dp * mDensity);
+        if (mCorner != next) {
+            mCorner = next;
+            mEffectW = -1;
+            invalidateOutline();
+            invalidate();
+        }
+    }
+
+    /**
+     * Opt-in CSS Glassmorphism mode (used by MeeTune player cards/pills): smooth frosted blur +
+     * high saturation without lens distortion, zero outer border, all-around inset specular glow,
+     * and configurable ambient shadow color. Leaves existing GuTube chrome untouched by default.
+     */
+    public void setCssFrostedMode(boolean enabled, float insetGlowBlurDp, float insetGlowSpreadDp,
+                                  int insetGlowColor, int ambientShadowColor) {
+        mCssFrostedMode = enabled;
+        if (enabled) {
+            mSmokedGlassMode = false;
+            mOpenBottomFadeMode = false;
+            mLiquid = false;
+            mBlurDp = 12f;
+            mSaturation = 1.81f;
+            mTint = 0x0DB3B3B3;
+            mStrokeColor = 0;
+            mStrokeWidth = 0f;
+            mCssGlowBlurDp = Math.max(0f, insetGlowBlurDp);
+            mCssGlowSpreadDp = Math.max(0f, insetGlowSpreadDp);
+            mCssGlowColor = insetGlowColor;
+            mCssGlowPaint.setStyle(Paint.Style.STROKE);
+            mCssGlowPaint.setColor(mCssGlowColor);
+            float strokePx = (mCssGlowSpreadDp * 2f + mCssGlowBlurDp) * mDensity;
+            mCssGlowPaint.setStrokeWidth(Math.max(1f, strokePx));
+            mCssGlowPaint.setMaskFilter(mCssGlowBlurDp > 0f
+                    ? new BlurMaskFilter(Math.max(0.5f, mCssGlowBlurDp * mDensity), BlurMaskFilter.Blur.NORMAL)
+                    : null);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                setOutlineAmbientShadowColor(ambientShadowColor);
+                setOutlineSpotShadowColor(ambientShadowColor);
+            }
+        } else {
+            mCssGlowPaint.setMaskFilter(null);
+            mCssGlowColor = 0;
+            mSaturation = LiquidGlassEngine.SATURATION_CHROME;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                setOutlineAmbientShadowColor(0x4DFFFFFF);
+                setOutlineSpotShadowColor(0x4DFFFFFF);
+            }
+        }
+        mEffectW = -1;
+        invalidate();
+    }
+
+    /**
+     * Opt-in neutral dark smoked glass mode with a crisp 1dp hairline border and zero inset white
+     * halo or elevation drop shadows. When {@code openBottomFade} is true, wraps only the card
+     * backdrop blur, fill, and hairline stroke in a vertical DST_IN gradient (y 0..44% opaque ->
+     * 44..88% -> 0% alpha) while keeping all child views at 100% opacity.
+     */
+    public void setSmokedGlassMode(int liveTintColor, int fallbackTintColor,
+                                   int strokeColor, float strokeWidthDp,
+                                   boolean openBottomFade) {
+        mSmokedGlassMode = true;
+        mCssFrostedMode = false;
+        mCssGlowPaint.setMaskFilter(null);
+        mCssGlowColor = 0;
+        mLiquid = false;
+        mBlurDp = 12f;
+        mSaturation = 1.0f;
+        mTint = liveTintColor;
+        mSmokedFallbackTint = fallbackTintColor;
+        mStrokeColor = strokeColor;
+        mStrokeWidth = Math.max(0f, strokeWidthDp * mDensity);
+        mBorderPaint.setColor(mStrokeColor);
+        mBorderPaint.setStrokeWidth(mStrokeWidth);
+        mOpenBottomFadeMode = openBottomFade;
+        setElevation(0f);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            setOutlineAmbientShadowColor(0);
+            setOutlineSpotShadowColor(0);
+        }
+        int h = getHeight();
+        if (openBottomFade && h > 0) {
+            mOpenBottomMaskPaint.setShader(new LinearGradient(
+                    0f, 0f, 0f, h, OPEN_BOTTOM_COLORS, OPEN_BOTTOM_STOPS, Shader.TileMode.CLAMP));
+        } else {
+            mOpenBottomMaskPaint.setShader(null);
+        }
+        mEffectW = -1;
+        invalidate();
+    }
+
     public void setBlurReach(int topPx, int bottomPx) {
         if (topPx != mReachTop || bottomPx != mReachBottom) {
             mReachTop = topPx;
@@ -310,6 +424,10 @@ public class GlassView extends FrameLayout {
             mFadePaint.setShader(new LinearGradient(0, h - mFadeBottom, 0, h,
                     0xFF000000, 0x00000000, Shader.TileMode.CLAMP));
         }
+        if (mOpenBottomFadeMode && h > 0) {
+            mOpenBottomMaskPaint.setShader(new LinearGradient(
+                    0f, 0f, 0f, h, OPEN_BOTTOM_COLORS, OPEN_BOTTOM_STOPS, Shader.TileMode.CLAMP));
+        }
     }
 
     @Override
@@ -355,20 +473,29 @@ public class GlassView extends FrameLayout {
         }
 
         boolean live = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && mNode != null && mSource != null
-                && !BatterySaver.lite() // GUTUBE(issue #93): the tint alone
+                && DevicePerformancePolicy.allowLiveGlassBlur(getContext())
                 && mSource.node != null && canvas.isHardwareAccelerated() && getWidth() > 0 && getHeight() > 0;
-        // The frost (not the bar's children) in a layer, so its bottom can be faded out below.
-        int faded = mFadeBottom > 0 ? canvas.saveLayer(0, 0, getWidth(), getHeight(), null) : -1;
+        // The frost (not the bar's children) in a layer, so its bottom can fade out below.
+        boolean useFadeLayer = mFadeBottom > 0 || mOpenBottomFadeMode;
+        int faded = useFadeLayer ? canvas.saveLayer(0, 0, getWidth(), getHeight(), null) : -1;
         if (live) {
             drawBackdrop(canvas);
             mTintPaint.setColor(mTint);
+        } else if (mSmokedGlassMode) {
+            mTintPaint.setColor(mSmokedFallbackTint);
+        } else if (mCssFrostedMode) {
+            mTintPaint.setColor(0xCC1C1E22);
         } else if (mOnGlass) {
             mTintPaint.setColor(mTint);
         } else {
             mTintPaint.setColor((mTint & 0x00FFFFFF) | (LiquidGlassEngine.FALLBACK_ALPHA << 24));
         }
         canvas.drawRect(0, 0, getWidth(), getHeight(), mTintPaint);
-        if (mLiquid || r > 0f) {
+        if (mCssFrostedMode) {
+            if (mCssGlowColor != 0 && (mCssGlowBlurDp > 0f || mCssGlowSpreadDp > 0f)) {
+                canvas.drawRoundRect(mRimRect, r, r, mCssGlowPaint);
+            }
+        } else if (!mSmokedGlassMode && (mLiquid || r > 0f)) {
             // Glassmorphism soft specular inner rim & top highlight:
             // inset 0px 0px 4px 2px rgba(255, 255, 255, 0.18)
             canvas.drawRoundRect(mRimRect, r, r, mInnerGlowPaint);
@@ -378,14 +505,24 @@ public class GlassView extends FrameLayout {
             }
             canvas.drawRoundRect(mRimRect, r, r, mRimPaint);
         }
-        if (mStrokeColor != 0 && mStrokeWidth > 0) {
+        if (!mCssFrostedMode && mStrokeColor != 0 && mStrokeWidth > 0) {
             float inset = mStrokeWidth / 2f;
             mRimRect.set(inset, inset, getWidth() - inset, getHeight() - inset);
             canvas.drawRoundRect(mRimRect, Math.max(0, r - inset), Math.max(0, r - inset), mBorderPaint);
             mRimRect.set(0, 0, getWidth(), getHeight());
         }
         if (faded >= 0) {
-            canvas.drawRect(0, getHeight() - mFadeBottom, getWidth(), getHeight(), mFadePaint);
+            if (mOpenBottomFadeMode) {
+                if (mOpenBottomMaskPaint.getShader() == null && getHeight() > 0) {
+                    mOpenBottomMaskPaint.setShader(new LinearGradient(
+                            0f, 0f, 0f, getHeight(), OPEN_BOTTOM_COLORS, OPEN_BOTTOM_STOPS, Shader.TileMode.CLAMP));
+                }
+                if (mOpenBottomMaskPaint.getShader() != null) {
+                    canvas.drawRect(0, 0, getWidth(), getHeight(), mOpenBottomMaskPaint);
+                }
+            } else if (mFadeBottom > 0) {
+                canvas.drawRect(0, getHeight() - mFadeBottom, getWidth(), getHeight(), mFadePaint);
+            }
             canvas.restoreToCount(faded);
         }
         super.onDraw(canvas);
@@ -440,8 +577,9 @@ public class GlassView extends FrameLayout {
     /** Saturate, blur, then (API 33+) refract the blurred backdrop via {@link LiquidGlassEngine}. */
     @RequiresApi(api = Build.VERSION_CODES.S)
     private RenderEffect effect(int w, int h) {
+        boolean liquid = mLiquid && DevicePerformancePolicy.allowAgslShaders(getContext());
         return LiquidGlassEngine.createBackdropEffect(
-                w, h, radius(w, h), mBlurDp, LiquidGlassEngine.SATURATION_CHROME, mLiquid, mDensity);
+                w, h, radius(w, h), mBlurDp, mSaturation, liquid, mDensity);
     }
 
     private float radius(int w, int h) {

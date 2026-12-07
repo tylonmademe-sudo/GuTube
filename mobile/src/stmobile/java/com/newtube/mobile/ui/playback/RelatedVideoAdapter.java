@@ -89,8 +89,16 @@ public class RelatedVideoAdapter extends ListAdapter<Video, RelatedVideoAdapter.
             return;
         }
 
+        String oldVideoId = mCurrentVideoId;
         mCurrentVideoId = videoId;
-        notifyDataSetChanged();
+        java.util.List<Video> current = getCurrentList();
+        for (int i = 0; i < current.size(); i++) {
+            Video item = current.get(i);
+            if (item != null && (android.text.TextUtils.equals(item.videoId, oldVideoId)
+                    || android.text.TextUtils.equals(item.videoId, videoId))) {
+                notifyItemChanged(i);
+            }
+        }
     }
 
     private static final DiffUtil.ItemCallback<Video> DIFF_CALLBACK = new DiffUtil.ItemCallback<Video>() {

@@ -39,7 +39,7 @@ public final class SeekFilmstrip extends View {
     private final Paint mFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mBitmap = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final SparseArray<Bitmap> mSheets = new SparseArray<>();
-    private final SparseArray<Object> mLoading = new SparseArray<>();
+    private final SparseArray<CustomTarget<Bitmap>> mLoading = new SparseArray<>();
     private final Rect mSrc = new Rect();
     private final RectF mDst = new RectF();
     @Nullable private MediaItemStoryboard mBoard;
@@ -176,10 +176,10 @@ public final class SeekFilmstrip extends View {
         if (url == null) {
             return null;
         }
-        mLoading.put(group, this);
-        Glide.with(getContext().getApplicationContext()).asBitmap().load(url).into(new CustomTarget<Bitmap>() {
+        CustomTarget<Bitmap> target = new CustomTarget<Bitmap>() {
             @Override
             public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> t) {
+                mLoading.remove(group);
                 if (board == mBoard && java.util.Objects.equals(videoId, mVideoId)) {
                     mSheets.put(group, resource);
                     invalidate();
@@ -194,7 +194,25 @@ public final class SeekFilmstrip extends View {
             @Override
             public void onLoadCleared(@Nullable Drawable placeholder) {
             }
-        });
+        };
+        mLoading.put(group, target);
+        Glide.with(getContext().getApplicationContext()).asBitmap().load(url).into(target);
         return null;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (mFetch != null) {
+            mFetch.dispose();
+            mFetch = null;
+        }
+        if (mLoading.size() > 0) {
+            com.bumptech.glide.RequestManager rm = Glide.with(getContext().getApplicationContext());
+            for (int i = 0; i < mLoading.size(); i++) {
+                rm.clear(mLoading.valueAt(i));
+            }
+            mLoading.clear();
+        }
     }
 }

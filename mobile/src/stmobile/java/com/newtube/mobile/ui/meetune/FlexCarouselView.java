@@ -24,7 +24,9 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.widget.AppCompatTextView;
 import androidx.core.content.ContextCompat;
+import androidx.core.widget.TextViewCompat;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.target.CustomTarget;
@@ -47,6 +49,18 @@ final class FlexCarouselView extends FrameLayout {
         void onSelect(MusicApi.Item item, List<MusicApi.Item> siblings);
     }
 
+    public interface AmbientListener {
+        void onAmbientUpdate(@Nullable Bitmap currentReflection,
+                             @Nullable Bitmap neighborReflection,
+                             float blend,
+                             float shiftPx,
+                             boolean animateTransition);
+    }
+
+    // Hero stage proportions shared with MeeTuneAdapter / MeeTuneActivity (~17% bigger hero scale)
+    static final float STAGE_WIDTH_RATIO = 1.12f;
+    static final int STAGE_MAX_HEIGHT_DP = 444;
+
     // Locked preset ("liquid") + hero sizing & touch tuning
     private static final float LENS_WIDTH = 1.0f;
     private static final float LENS_HEIGHT = 1.18f;
@@ -57,9 +71,12 @@ final class FlexCarouselView extends FrameLayout {
     private static final float CURL = 0f; // "twist"
     private static final float DISPERSION = 0.45f;
     private static final float INTRO_DURATION_S = 1.6f;
-    private static final float CARD_HEIGHT_FRAC = 0.52f;
-    private static final float HOME_Y_FRAC = 0.46f;
-    private static final float GAP_DP = 14f;
+    static final float CARD_HEIGHT_FRAC = 0.52f;
+    static final float HOME_Y_FRAC = 0.455f;
+    private static final float GAP_DP = 16.5f;
+    private static final int REFLECTION_SIZE_PX = 64;
+    private static final int REFLECTION_BLUR_RADIUS = 3;
+    private static final int REFLECTION_BLUR_PASSES = 3;
     private static final float SQUEEZE = 0.16f;
     private static final float READY_FADE_S = 0.45f;
     private static final float IMAGE_ZOOM = 1.08f;
@@ -146,6 +163,7 @@ final class FlexCarouselView extends FrameLayout {
     private static final class Slot {
         final MusicApi.Item item;
         @Nullable Bitmap bitmap;
+        @Nullable Bitmap reflectionBitmap;
         float aspect = 1.0f;
         float ready;
         boolean loaded;
@@ -166,13 +184,15 @@ final class FlexCarouselView extends FrameLayout {
     }
 
     private final StageView mStage;
-    private final TextView mTitleView;
+    private final AppCompatTextView mTitleView;
     private final float mDensity;
 
     private final List<MusicApi.Item> mBoundItems = new ArrayList<>();
     @Nullable private String mBoundKey;
     @Nullable private OnSelectListener mOnSelect;
+    @Nullable private AmbientListener mAmbientListener;
     private int mCaptionIndex = -1;
+    private float mTitleRestingY = Float.NaN;
 
     FlexCarouselView(Context context) {
         super(context);
@@ -183,25 +203,54 @@ final class FlexCarouselView extends FrameLayout {
         mStage = new StageView(context);
         addView(mStage, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
-        // Clean centered playlist title only (non-distorted, 16dp below centered card bottom)
+        // Clean centered playlist title only (MeeTune Display font, 16dp below centered card bottom)
         int onSurface = ContextCompat.getColor(context, R.color.mobile_color_on_surface);
-        mTitleView = new TextView(context);
+        mTitleView = new AppCompatTextView(context);
         mTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        mTitleView.setTypeface(AppFont.medium(context));
+        mTitleView.setTypeface(MeeTuneFonts.displaySemiBold(context));
         mTitleView.setTextColor(onSurface);
         mTitleView.setGravity(Gravity.CENTER);
+        mTitleView.setIncludeFontPadding(false);
         mTitleView.setMaxLines(1);
+        mTitleView.setHorizontallyScrolling(false);
         mTitleView.setEllipsize(TextUtils.TruncateAt.END);
-        int hPad = Math.round(28 * mDensity);
-        mTitleView.setPadding(hPad, 0, hPad, 0);
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                mTitleView, 11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
 
-        addView(mTitleView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        int titleH = Math.round(28 * mDensity);
+        addView(mTitleView, new LayoutParams(LayoutParams.MATCH_PARENT, titleH, Gravity.CENTER_HORIZONTAL));
+    }
+
+    private int computeTitleWidthPx(int stageW, float cardH) {
+        int sideMargin = Math.round(28 * mDensity);
+        int maxAvail = Math.max(Math.round(120 * mDensity), stageW - 2 * sideMargin);
+        int cardBound = Math.max(Math.round(220 * mDensity), Math.round(cardH * 1.24f));
+        return Math.min(maxAvail, cardBound);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int stageW = MeasureSpec.getSize(widthMeasureSpec);
+        int stageH = MeasureSpec.getSize(heightMeasureSpec);
+        if (stageW > 0 && stageH > 0) {
+            int targetW = computeTitleWidthPx(stageW, stageH * CARD_HEIGHT_FRAC);
+            LayoutParams lp = (LayoutParams) mTitleView.getLayoutParams();
+            if (lp.width != targetW || lp.gravity != Gravity.CENTER_HORIZONTAL) {
+                lp.width = targetW;
+                lp.gravity = Gravity.CENTER_HORIZONTAL;
+                mTitleView.setLayoutParams(lp);
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
     void bind(List<MusicApi.Item> items, OnSelectListener onSelect) {
         mOnSelect = onSelect;
         String key = buildItemsKey(items);
         if (key.equals(mBoundKey)) {
+            mStage.ensureAllArtLoaded();
+            mCaptionIndex = -1;
+            updateCaptions(mStage.currentIndex(), false);
             return; // Avoid re-triggering bloom intro on RecyclerView rebind
         }
         mBoundKey = key;
@@ -209,6 +258,34 @@ final class FlexCarouselView extends FrameLayout {
         mBoundItems.addAll(items);
         mCaptionIndex = -1;
         mStage.setItems(items);
+    }
+
+    void ensureArtLoaded() {
+        mStage.ensureAllArtLoaded();
+    }
+
+    public void setAmbientListener(@Nullable AmbientListener listener) {
+        mAmbientListener = listener;
+        if (listener != null) {
+            mStage.forceEmitAmbient(false);
+        }
+    }
+
+    float getCardCenterOffsetY() {
+        return getHeight() * HOME_Y_FRAC;
+    }
+
+    float getCardHeightPx() {
+        return getHeight() * CARD_HEIGHT_FRAC;
+    }
+
+    float getCaptionBottomOffsetY() {
+        int h = getHeight();
+        if (h <= 0) return 0f;
+        float fallback = h * HOME_Y_FRAC + (h * CARD_HEIGHT_FRAC) * 0.5f + 38f * mDensity;
+        if (mTitleView.getVisibility() != VISIBLE) return fallback;
+        int capH = mTitleView.getHeight() > 0 ? mTitleView.getHeight() : Math.round(22f * mDensity);
+        return Math.max(fallback, mTitleView.getTranslationY() + capH);
     }
 
     private static String buildItemsKey(List<MusicApi.Item> items) {
@@ -227,7 +304,8 @@ final class FlexCarouselView extends FrameLayout {
     private void positionCaptions(int stageW, int stageH, float cardH, float focusLift) {
         if (stageW <= 0 || stageH <= 0) return;
         float top = stageH * HOME_Y_FRAC + (cardH * focusLift) * 0.5f + 16f * mDensity;
-        if (Math.abs(mTitleView.getTranslationY() - top) > 0.5f) {
+        if (Float.isNaN(mTitleRestingY) || Math.abs(mTitleRestingY - top) > 0.5f) {
+            mTitleRestingY = top;
             mTitleView.setTranslationY(top);
         }
     }
@@ -248,13 +326,14 @@ final class FlexCarouselView extends FrameLayout {
         MusicApi.Item item = mBoundItems.get(safe);
         mTitleView.setText(item.title);
         mTitleView.animate().cancel();
+        float baseY = !Float.isNaN(mTitleRestingY) ? mTitleRestingY : mTitleView.getTranslationY();
         if (animate && !initial) {
-            float baseY = mTitleView.getTranslationY();
             mTitleView.setAlpha(0f);
             mTitleView.setTranslationY(baseY + 6f * mDensity);
             mTitleView.animate().translationY(baseY).alpha(1f)
                     .setDuration(420).setInterpolator(CAPTION_INTERP).start();
         } else {
+            mTitleView.setTranslationY(baseY);
             mTitleView.setAlpha(1f);
         }
     }
@@ -296,6 +375,7 @@ final class FlexCarouselView extends FrameLayout {
         // Focus state
         private int mFocusIdx = -1;
         private int mFocusPendingIdx = -1;
+        private long mBindGeneration;
         private boolean mFocusOpen;
         private float mFocusT;
         private float mFocusV;
@@ -321,6 +401,15 @@ final class FlexCarouselView extends FrameLayout {
         private boolean mAxisLocked;
         @Nullable private VelocityTracker mVelocity;
 
+        // Ambient hook deduplication
+        private boolean mHasAmbEmission;
+        private int mLastAmbCurIdx = -1;
+        private int mLastAmbNbrIdx = -1;
+        @Nullable private Bitmap mLastAmbCurBmp;
+        @Nullable private Bitmap mLastAmbNbrBmp;
+        private float mLastAmbBlend = -1f;
+        private float mLastAmbShiftPx = Float.NaN;
+
         StageView(Context context) {
             super(context);
             mAppContext = context.getApplicationContext();
@@ -335,6 +424,7 @@ final class FlexCarouselView extends FrameLayout {
         }
 
         void setItems(List<MusicApi.Item> items) {
+            mBindGeneration++;
             clearGlideTargets();
             mSlots.clear();
             mSorted.clear();
@@ -365,6 +455,8 @@ final class FlexCarouselView extends FrameLayout {
             }
             updateCaptions(0, false);
             mEffectApplied = false;
+            mHasAmbEmission = false;
+            emitAmbient(true, true);
             startLoop();
         }
 
@@ -377,24 +469,75 @@ final class FlexCarouselView extends FrameLayout {
                     }
                     s.target = null;
                 }
+                s.bitmap = null;
+                s.reflectionBitmap = null;
+                s.loaded = false;
+                s.ready = 0f;
             }
+        }
+
+        int currentIndex() {
+            return mSlots.isEmpty() ? 0 : (mLoop > 0f ? nearest(mPos) : 0);
+        }
+
+        void ensureAllArtLoaded() {
+            if (mSlots.isEmpty()) return;
+            boolean started = false;
+            for (int i = 0; i < mSlots.size(); i++) {
+                Slot s = mSlots.get(i);
+                if (s.bitmap == null && s.target == null) {
+                    s.loaded = false;
+                    s.ready = 0f;
+                    loadSlotArt(s);
+                    started = true;
+                }
+            }
+            if (started) {
+                startLoop();
+                invalidate();
+            }
+            forceEmitAmbient(false);
         }
 
         private void loadSlotArt(Slot slot) {
             String url = slot.item.art;
+            final long gen = mBindGeneration;
+            final MusicApi.Item item = slot.item;
             if (url == null || url.isEmpty()) {
                 Drawable fallback = new MeeTuneCover(slot.item.title);
                 Bitmap owned = toOwnedBitmap(fallback, 256);
-                if (owned != null) applySlotBitmap(slot, owned);
+                if (owned != null) applySlotBitmap(slot, owned, gen, item);
                 return;
             }
             CustomTarget<Drawable> target = new CustomTarget<Drawable>() {
                 @Override
                 public void onResourceReady(@NonNull Drawable resource,
                                             @Nullable Transition<? super Drawable> transition) {
+                    if (resource instanceof android.graphics.drawable.BitmapDrawable) {
+                        Bitmap src = ((android.graphics.drawable.BitmapDrawable) resource).getBitmap();
+                        if (src != null && !src.isRecycled()) {
+                            if (Math.max(src.getWidth(), src.getHeight()) <= 512) {
+                                applySlotBitmap(slot, src, gen, item);
+                                return;
+                            }
+                            REFLECTION_EXEC.execute(() -> {
+                                if (src.isRecycled()) return;
+                                Bitmap scaled = scaleDownBitmap(src, 512);
+                                if (scaled == null) return;
+                                post(() -> {
+                                    if (mBindGeneration == gen && mSlots.contains(slot) && slot.item == item) {
+                                        applySlotBitmap(slot, scaled, gen, item);
+                                    } else if (scaled != src && !scaled.isRecycled()) {
+                                        scaled.recycle();
+                                    }
+                                });
+                            });
+                            return;
+                        }
+                    }
                     Bitmap owned = toOwnedBitmap(resource, 512);
                     if (owned != null) {
-                        applySlotBitmap(slot, owned);
+                        applySlotBitmap(slot, owned, gen, item);
                     }
                 }
 
@@ -405,20 +548,45 @@ final class FlexCarouselView extends FrameLayout {
                 @Override
                 public void onLoadFailed(@Nullable Drawable errorDrawable) {
                     Bitmap owned = toOwnedBitmap(new MeeTuneCover(slot.item.title), 256);
-                    if (owned != null) applySlotBitmap(slot, owned);
+                    if (owned != null) applySlotBitmap(slot, owned, gen, item);
                 }
             };
             slot.target = target;
             Glide.with(mAppContext).asDrawable().load(url).into(target);
         }
 
-        private void applySlotBitmap(Slot slot, Bitmap bmp) {
+        private static final java.util.concurrent.ExecutorService REFLECTION_EXEC =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "carousel-reflection"));
+
+        private void applySlotBitmap(Slot slot, Bitmap bmp, long gen, MusicApi.Item item) {
+            if (mBindGeneration != gen || !mSlots.contains(slot) || slot.item != item) {
+                return;
+            }
             slot.bitmap = bmp;
             slot.loaded = true;
             slot.aspect = bmp.getHeight() > 0 ? Math.max(0.5f, Math.min(2.0f, (float) bmp.getWidth() / bmp.getHeight())) : 1.0f;
-            slot.placeholderColor = sampleAverageColor(bmp);
+            slot.placeholderColor = 0xFF1A1A1A;
             recomputeStrip();
+            emitAmbient(true, false);
             startLoop();
+            REFLECTION_EXEC.execute(() -> {
+                if (bmp.isRecycled()) return;
+                int avgColor = sampleAverageColor(bmp);
+                Bitmap reflection = createReflectionBitmap(bmp);
+                post(() -> {
+                    if (mBindGeneration == gen && mSlots.contains(slot) && slot.item == item && slot.bitmap == bmp) {
+                        slot.placeholderColor = avgColor;
+                        if (reflection != null) {
+                            slot.reflectionBitmap = reflection;
+                        }
+                        if (isAttachedToWindow()) {
+                            invalidate();
+                        }
+                    } else if (reflection != null && !reflection.isRecycled()) {
+                        reflection.recycle();
+                    }
+                });
+            });
         }
 
         private void recomputeStrip() {
@@ -456,6 +624,7 @@ final class FlexCarouselView extends FrameLayout {
             if (oldw == 0 && !mSlots.isEmpty()) {
                 mPos = mSlots.get(0).center;
                 mGoal = mPos;
+                emitAmbient(false, false);
             }
             startLoop();
         }
@@ -463,6 +632,7 @@ final class FlexCarouselView extends FrameLayout {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            ensureAllArtLoaded();
             if (isAnimating()) {
                 startLoop();
             }
@@ -470,6 +640,7 @@ final class FlexCarouselView extends FrameLayout {
 
         @Override
         protected void onDetachedFromWindow() {
+            mBindGeneration++;
             stopLoop();
             clearGlideTargets();
             if (mVelocity != null) {
@@ -601,10 +772,16 @@ final class FlexCarouselView extends FrameLayout {
             } else {
                 updateCaptions(cur, false);
             }
+            emitAmbient(false, false);
         }
 
         private void applyLensRenderEffect() {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || mShaderFailed || mLensShader == null) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || mShaderFailed || mLensShader == null
+                    || !com.newtube.mobile.ui.common.DevicePerformancePolicy.allowAgslShaders(getContext())) {
+                if (mEffectApplied && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRenderEffect(null);
+                    mEffectApplied = false;
+                }
                 return;
             }
             int w = getWidth();
@@ -726,9 +903,18 @@ final class FlexCarouselView extends FrameLayout {
             canvas.clipRect(mClipRect);
 
             int baseAlpha = Math.round(255f * s.drawAlpha);
-            mCardPaint.setColor(s.placeholderColor);
-            mCardPaint.setAlpha(baseAlpha);
-            canvas.drawRect(mClipRect, mCardPaint);
+            if (s.bitmap == null || s.ready < 0.999f) {
+                float corner = 20f * mDensity;
+                mCardPaint.setColor(0xFF1A1A1E);
+                mCardPaint.setAlpha(baseAlpha);
+                canvas.drawRoundRect(mClipRect, corner, corner, mCardPaint);
+                int tintAlpha = Math.round(0x33 * s.drawAlpha);
+                if (tintAlpha > 0) {
+                    mCardPaint.setColor(s.placeholderColor);
+                    mCardPaint.setAlpha(tintAlpha);
+                    canvas.drawRoundRect(mClipRect, corner, corner, mCardPaint);
+                }
+            }
 
             if (s.bitmap != null && s.ready > 0.002f) {
                 int bw = s.bitmap.getWidth();
@@ -810,6 +996,7 @@ final class FlexCarouselView extends FrameLayout {
                             mVelocity.computeCurrentVelocity(1000);
                             mVel = -mVelocity.getXVelocity();
                         }
+                        emitAmbient(false, false);
                         startLoop();
                     }
                     return true;
@@ -900,6 +1087,64 @@ final class FlexCarouselView extends FrameLayout {
             }
         }
 
+        private void forceEmitAmbient(boolean animateTransition) {
+            emitAmbient(animateTransition, true);
+        }
+
+        private void emitAmbient(boolean animateTransition, boolean force) {
+            AmbientListener listener = mAmbientListener;
+            if (listener == null) return;
+            int n = mSlots.size();
+            if (n == 0) {
+                if (force || !mHasAmbEmission || mLastAmbCurIdx != -1) {
+                    mHasAmbEmission = true;
+                    mLastAmbCurIdx = -1;
+                    mLastAmbNbrIdx = -1;
+                    mLastAmbCurBmp = null;
+                    mLastAmbNbrBmp = null;
+                    mLastAmbBlend = 0f;
+                    mLastAmbShiftPx = 0f;
+                    listener.onAmbientUpdate(null, null, 0f, 0f, animateTransition);
+                }
+                return;
+            }
+            int curIdx = nearest(mPos);
+            Slot cur = mSlots.get(curIdx);
+            float baseRel = mLoop > 0f
+                    ? wrap(cur.center - mPos + mLoop * 0.5f, mLoop) - mLoop * 0.5f
+                    : 0f;
+            int nbrIdx = n == 1 ? curIdx : (baseRel > 0f ? (curIdx - 1 + n) % n : (curIdx + 1) % n);
+            Slot nbr = mSlots.get(nbrIdx);
+            float defaultStep = getHeight() > 0 ? getHeight() * CARD_HEIGHT_FRAC : 210f * mDensity;
+            float curW = cur.w > 0f ? cur.w : defaultStep;
+            float nbrW = nbr.w > 0f ? nbr.w : defaultStep;
+            float slotSpacing = Math.max(1f, 0.5f * (curW + nbrW) + GAP_DP * mDensity);
+            float blend = clamp01(Math.abs(baseRel) / slotSpacing);
+            float shiftPx = baseRel;
+
+            Bitmap primary = cur.reflectionBitmap;
+            Bitmap neighbor = nbr.reflectionBitmap;
+
+            if (!force && mHasAmbEmission
+                    && curIdx == mLastAmbCurIdx
+                    && nbrIdx == mLastAmbNbrIdx
+                    && primary == mLastAmbCurBmp
+                    && neighbor == mLastAmbNbrBmp
+                    && Math.abs(blend - mLastAmbBlend) < 0.002f
+                    && Math.abs(shiftPx - mLastAmbShiftPx) < 0.25f) {
+                return;
+            }
+
+            mHasAmbEmission = true;
+            mLastAmbCurIdx = curIdx;
+            mLastAmbNbrIdx = nbrIdx;
+            mLastAmbCurBmp = primary;
+            mLastAmbNbrBmp = neighbor;
+            mLastAmbBlend = blend;
+            mLastAmbShiftPx = shiftPx;
+            listener.onAmbientUpdate(primary, neighbor, blend, shiftPx, animateTransition);
+        }
+
         private void skipIntro() {
             if (mIntroRunning) {
                 mIntroT = 1f;
@@ -988,6 +1233,17 @@ final class FlexCarouselView extends FrameLayout {
     }
 
     @Nullable
+    private static Bitmap scaleDownBitmap(Bitmap src, int maxSidePx) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        if (w <= 0 || h <= 0) return null;
+        float scale = Math.min(1f, (float) maxSidePx / Math.max(w, h));
+        int tw = Math.max(1, Math.round(w * scale));
+        int th = Math.max(1, Math.round(h * scale));
+        return Bitmap.createScaledBitmap(src, tw, th, true);
+    }
+
+    @Nullable
     private static Bitmap toOwnedBitmap(@Nullable Drawable d, int maxSidePx) {
         if (d == null) return null;
         int w = d.getIntrinsicWidth();
@@ -1006,6 +1262,60 @@ final class FlexCarouselView extends FrameLayout {
         d.draw(c);
         d.setBounds(old);
         return bmp;
+    }
+
+    @Nullable
+    private static Bitmap createReflectionBitmap(Bitmap src) {
+        int sw = src.getWidth();
+        int sh = src.getHeight();
+        if (sw <= 0 || sh <= 0) return null;
+
+        int crop = Math.min(sw, sh);
+        int left = (sw - crop) / 2;
+        int top = (sh - crop) / 2;
+        int size = REFLECTION_SIZE_PX;
+
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+        android.graphics.Rect srcRect = new android.graphics.Rect(left, top, left + crop, top + crop);
+        android.graphics.Rect dstRect = new android.graphics.Rect(0, 0, size, size);
+        canvas.drawBitmap(src, srcRect, dstRect, p);
+
+        int[] px = new int[size * size];
+        int[] tmp = new int[size * size];
+        out.getPixels(px, 0, size, 0, 0, size, size);
+        for (int pass = 0; pass < REFLECTION_BLUR_PASSES; pass++) {
+            boxBlurPass(px, tmp, size, size, 1, size, REFLECTION_BLUR_RADIUS);
+            boxBlurPass(tmp, px, size, size, size, 1, REFLECTION_BLUR_RADIUS);
+        }
+        out.setPixels(px, 0, size, 0, 0, size, size);
+        return out;
+    }
+
+    private static void boxBlurPass(int[] src, int[] dst, int len, int lines, int step, int stride, int radius) {
+        for (int line = 0; line < lines; line++) {
+            int base = line * stride;
+            for (int i = 0; i < len; i++) {
+                int r = 0;
+                int g = 0;
+                int b = 0;
+                int count = 0;
+                int kStart = Math.max(0, i - radius);
+                int kEnd = Math.min(len - 1, i + radius);
+                for (int k = kStart; k <= kEnd; k++) {
+                    int c = src[base + k * step];
+                    r += (c >> 16) & 0xFF;
+                    g += (c >> 8) & 0xFF;
+                    b += c & 0xFF;
+                    count++;
+                }
+                dst[base + i * step] = 0xFF000000
+                        | ((r / count) << 16)
+                        | ((g / count) << 8)
+                        | (b / count);
+            }
+        }
     }
 
     private static int sampleAverageColor(Bitmap bmp) {

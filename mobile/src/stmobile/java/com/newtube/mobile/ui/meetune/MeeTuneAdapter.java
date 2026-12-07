@@ -31,6 +31,10 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     interface Host {
         void open(MusicApi.Item item, List<MusicApi.Item> siblings);
 
+        default void open(MusicApi.Item item, List<MusicApi.Item> siblings, boolean isTopResult) {
+            open(item, siblings);
+        }
+
         void showAll(MusicApi.Shelf shelf);
 
         void playAll(List<MusicApi.Item> songs);
@@ -38,7 +42,7 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         void songMenu(View anchor, MusicApi.Item item);
 
         /** The head's Add: save the page to the library, or take it out (the icon follows). */
-        void save(MusicApi.Item head, ImageView icon);
+        void save(MusicApi.Item head, @androidx.annotation.Nullable ImageView icon);
 
         /** The head's More. */
         void pageMenu(View anchor, MusicApi.Item head);
@@ -51,6 +55,10 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
 
         /** A phone card's long press (a playlist made here, a page saved here): pin, rename, delete. */
         void cardMenu(View anchor, MusicApi.Item card);
+
+        /** The head's Subscribe pill on an artist/channel page. */
+        default void toggleSubscribe(MusicApi.Item head, View button, TextView label) {
+        }
     }
 
     static final int TITLE = 0;
@@ -90,14 +98,45 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     private final List<Row> mRows = new ArrayList<>();
     @Nullable
     private RecyclerView mList;
+    @Nullable
+    private FlexCarouselView.AmbientListener mHeroAmbientListener;
+    @Nullable
+    private String mSchemaChipKey;
     /** One pool for every shelf: a shelf scrolling in takes cards the last one left, not new ones. */
     private final RecyclerView.RecycledViewPool mShelfPool = new RecyclerView.RecycledViewPool();
+
+    void setSchemaChipKey(@Nullable String chipKey) {
+        mSchemaChipKey = chipKey;
+    }
+
+    void setHeroAmbientListener(@Nullable FlexCarouselView.AmbientListener listener) {
+        mHeroAmbientListener = listener;
+        if (mList != null) {
+            for (int i = 0; i < mList.getChildCount(); i++) {
+                View child = mList.getChildAt(i);
+                if (child instanceof FlexCarouselView) {
+                    ((FlexCarouselView) child).setAmbientListener(listener);
+                }
+            }
+        }
+    }
+
+    boolean hasHeroCarousel() {
+        for (int i = 0; i < mRows.size(); i++) {
+            if (getItemViewType(i) == HERO_CAROUSEL) return true;
+        }
+        return false;
+    }
 
     @Override
     public void onAttachedToRecyclerView(@NonNull RecyclerView list) {
         mList = list;
         CoverGlow.attach(list);
         list.setClipChildren(false); // a shelf's covers glow past its own top and bottom
+    }
+
+    boolean hasHeadView(View view) {
+        return !mRows.isEmpty() && mRows.get(0).type == VIEW && mRows.get(0).view == view;
     }
 
     /** New rows under the same head: the head stays bound (its find box keeps focus and keyboard). */
@@ -145,9 +184,46 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     }
 
     void setRows(List<Row> rows) {
+        final List<Row> oldRows = new ArrayList<>(mRows);
         mRows.clear();
         mRows.addAll(rows);
-        notifyDataSetChanged();
+        if (mSchemaChipKey != null && mList != null && !rows.isEmpty()) {
+            AdaptiveSkeletonEngine.recordSchema(mList.getContext(), mSchemaChipKey, rows);
+        }
+        androidx.recyclerview.widget.DiffUtil.calculateDiff(new androidx.recyclerview.widget.DiffUtil.Callback() {
+            @Override
+            public int getOldListSize() {
+                return oldRows.size();
+            }
+
+            @Override
+            public int getNewListSize() {
+                return mRows.size();
+            }
+
+            @Override
+            public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
+                Row a = oldRows.get(oldItemPosition);
+                Row b = mRows.get(newItemPosition);
+                if (a.type != b.type) return false;
+                if (a.type == HEADER) return true;
+                String titleA = a.shelf != null ? a.shelf.title : null;
+                String titleB = b.shelf != null ? b.shelf.title : null;
+                return oldItemPosition == newItemPosition
+                        && android.text.TextUtils.equals(titleA, titleB);
+            }
+
+            @Override
+            public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
+                Row a = oldRows.get(oldItemPosition);
+                Row b = mRows.get(newItemPosition);
+                return a.type == b.type
+                        && a.style == b.style
+                        && a.item == b.item
+                        && a.shelf == b.shelf
+                        && a.view == b.view;
+            }
+        }).dispatchUpdatesTo(this);
     }
 
     /** Shelves to rows. {@code vertical}: songs list down the page (album, playlist, search). */
@@ -181,6 +257,13 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         for (MusicApi.Shelf shelf : shelves) {
             if (shelf.header && !shelf.items.isEmpty() && shelf.items.get(0).art == null) shelf.items.get(0).art = pageArt;
         }
+        boolean hasExplicitHero = false;
+        for (MusicApi.Shelf shelf : shelves) {
+            if (shelf != null && shelf.hero && !shelf.items.isEmpty()) {
+                hasExplicitHero = true;
+                break;
+            }
+        }
         boolean bigUsed = !bigFirst;
         for (MusicApi.Shelf shelf : shelves) {
             if (shelf.header) {
@@ -206,13 +289,16 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             }
             Row row = new Row(CAROUSEL);
             row.shelf = shelf;
-            if (shelf.allMoods()) {
+            if (shelf.hero && bigFirst) {
+                row.style = BIG;
+                bigUsed = true;
+            } else if (shelf.allMoods()) {
                 row.style = MOODS;
             } else if (shelf.allSongs()) {
                 row.style = COLUMNS;
             } else if (shelf.items.size() == 1) {
                 row.style = WIDE;
-            } else if (!bigUsed) {
+            } else if (!bigUsed && !hasExplicitHero) {
                 row.style = BIG;
                 bigUsed = true;
             } else {
@@ -220,19 +306,42 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             }
             rows.add(row);
         }
-        if (bigFirst) { // Home opens on its big cards (with their title), the song columns under them
+        if (bigFirst) { // Home opens on its Hero carousel (immediately under mood chips)
             for (int i = 0; i < rows.size(); i++) {
                 Row row = rows.get(i);
                 if (row.type == CAROUSEL && row.style == BIG) {
                     int from = i > 0 && rows.get(i - 1).type == TITLE && rows.get(i - 1).shelf == row.shelf ? i - 1 : i;
-                    List<Row> lead = new ArrayList<>(rows.subList(from, i + 1));
-                    rows.subList(from, i + 1).clear();
-                    rows.addAll(0, lead);
+                    boolean explicitHero = row.shelf != null && row.shelf.hero;
+                    boolean personalizedBefore = false;
+                    if (!explicitHero) {
+                        for (int j = 0; j < from; j++) {
+                            Row prev = rows.get(j);
+                            if (prev.shelf != null && hasPersonalizedItem(prev.shelf)) {
+                                personalizedBefore = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (explicitHero || !personalizedBefore) {
+                        List<Row> lead = new ArrayList<>(rows.subList(from, i + 1));
+                        rows.subList(from, i + 1).clear();
+                        rows.addAll(0, lead);
+                    }
                     break;
                 }
             }
         }
         return rows;
+    }
+
+    private static boolean hasPersonalizedItem(@NonNull MusicApi.Shelf shelf) {
+        if (shelf.items == null) return false;
+        for (MusicApi.Item item : shelf.items) {
+            if (item != null && item.gmieRecId != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -313,14 +422,15 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 break;
             case HERO_CAROUSEL:
                 Context ctx = parent.getContext();
-                float density = ctx.getResources().getDisplayMetrics().density;
                 int screenWidth = parent.getResources().getDisplayMetrics().widthPixels;
-                int stageHeight = Math.min(Math.round(screenWidth * 0.98f), Math.round(380 * density));
+                int stageHeight = Math.min(
+                        Math.round(screenWidth * FlexCarouselView.STAGE_WIDTH_RATIO),
+                        dp(ctx, FlexCarouselView.STAGE_MAX_HEIGHT_DP));
                 FlexCarouselView hero = new FlexCarouselView(ctx);
                 RecyclerView.LayoutParams heroLp = new RecyclerView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, stageHeight);
-                heroLp.topMargin = -dp(ctx, 44);
-                heroLp.bottomMargin = -dp(ctx, 56);
+                heroLp.topMargin = -Math.round(stageHeight * 0.13f);
+                heroLp.bottomMargin = -Math.round(stageHeight * 0.15f);
                 hero.setLayoutParams(heroLp);
                 view = hero;
                 break;
@@ -335,6 +445,11 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 list.setPadding(pad, 0, pad, 0);
                 list.setNestedScrollingEnabled(false);
                 view = list;
+        }
+        if (type == TITLE || type == HEADER) {
+            MeeTuneFonts.applyTree(view, R.id.meetune_shelf_title, R.id.meetune_title);
+        } else {
+            MeeTuneFonts.applyTree(view);
         }
         return new RecyclerView.ViewHolder(view) { };
     }
@@ -398,7 +513,7 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 bindItem(view, row.item);
                 view.findViewById(R.id.meetune_top_head).setOnClickListener(v -> {
                     Motion.nudge(v);
-                    mHost.open(row.item, row.siblings);
+                    mHost.open(row.item, row.siblings, true);
                 });
                 View topMore = view.findViewById(R.id.meetune_row_more);
                 topMore.setVisibility(row.item.playable() ? View.VISIBLE : View.GONE);
@@ -413,7 +528,7 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 topPlay.setOnClickListener(v -> {
                     com.newtube.mobile.ui.common.Haptics.click(v);
                     Motion.pop(v);
-                    mHost.open(row.item, row.siblings);
+                    mHost.open(row.item, row.siblings, true);
                 });
                 View playlist = view.findViewById(R.id.meetune_top_playlist);
                 playlist.setVisibility(row.item.playable() ? View.VISIBLE : View.GONE);
@@ -432,12 +547,16 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 if (row.view.getParent() != host) {
                     if (row.view.getParent() != null) ((ViewGroup) row.view.getParent()).removeView(row.view);
                     host.removeAllViews();
+                    com.newtube.mobile.ui.meetune.MeeTuneFonts.applyTree(row.view, R.id.meetune_title);
                     host.addView(row.view);
                 }
                 break;
             default:
                 if (view instanceof FlexCarouselView) {
-                    ((FlexCarouselView) view).bind(row.shelf.items, mHost::open);
+                    FlexCarouselView carousel = (FlexCarouselView) view;
+                    carousel.setAmbientListener(mHeroAmbientListener);
+                    carousel.bind(row.shelf.items, mHost::open);
+                    logHeroImpressions(view.getContext(), row.shelf.items);
                     break;
                 }
                 RecyclerView list = (RecyclerView) view;
@@ -451,10 +570,30 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 list.setPadding(side, 0, side, 0);
                 boolean dial = row.shelf.dial && MeeTune.speedDial(view.getContext());
                 CoverGlow.attach(list);
-                list.swapAdapter(new Carousel(row, dial), true); // its cards go back to the pool, not away
-                list.setOnFlingListener(null);
-                if (row.style == COLUMNS || dial) new PagerSnapHelper().attachToRecyclerView(list);
+                RecyclerView.Adapter<?> existing = list.getAdapter();
+                if (existing instanceof Carousel) {
+                    ((Carousel) existing).update(row, dial);
+                } else {
+                    list.swapAdapter(new Carousel(row, dial), true); // its cards go back to the pool, not away
+                }
+                boolean needsSnap = row.style == COLUMNS || dial;
+                boolean hasSnap = Boolean.TRUE.equals(list.getTag(R.id.meetune_title));
+                if (needsSnap != hasSnap) {
+                    list.setOnFlingListener(null);
+                    if (needsSnap) {
+                        new PagerSnapHelper().attachToRecyclerView(list);
+                    }
+                    list.setTag(R.id.meetune_title, needsSnap);
+                }
         }
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
+        if (holder.itemView instanceof FlexCarouselView) {
+            ((FlexCarouselView) holder.itemView).setAmbientListener(null);
+        }
+        super.onViewRecycled(holder);
     }
 
     /**
@@ -476,9 +615,26 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         if (cover == null && view.getContext() instanceof Activity) {
             cover = ((Activity) view.getContext()).findViewById(R.id.meetune_cover_source);
         }
-        for (int id : new int[] {R.id.meetune_add, R.id.meetune_shuffle, R.id.meetune_find, R.id.meetune_page_more,
-                R.id.meetune_find_glass}) {
+        for (int id : new int[] {R.id.meetune_subscribe, R.id.meetune_add, R.id.meetune_shuffle, R.id.meetune_find,
+                R.id.meetune_page_more, R.id.meetune_find_glass}) {
             com.newtube.mobile.ui.common.Glass.blur(view.findViewById(id), cover);
+        }
+        View subBtn = view.findViewById(R.id.meetune_subscribe);
+        TextView subLabel = view.findViewById(R.id.meetune_subscribe_label);
+        boolean showSubscribe = head.browseId != null && head.browseId.startsWith("UC")
+                && MeeTune.signedIn(view.getContext());
+        if (subBtn != null && subLabel != null) {
+            subBtn.setVisibility(showSubscribe ? View.VISIBLE : View.GONE);
+            if (showSubscribe) {
+                subLabel.setText(head.subscribed ? R.string.mobile_watch_subscribed : R.string.mobile_watch_subscribe);
+                subBtn.setAlpha(head.subscribed ? 0.72f : 1f);
+                com.newtube.mobile.ui.common.SpotlightHelper.attach(subBtn);
+                subBtn.setOnClickListener(v -> {
+                    com.newtube.mobile.ui.common.Haptics.click(v);
+                    Motion.pop(v);
+                    mHost.toggleSubscribe(head, subBtn, subLabel);
+                });
+            }
         }
         View add = view.findViewById(R.id.meetune_add);
         ImageView addIcon = view.findViewById(R.id.meetune_add_icon);
@@ -580,7 +736,28 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         row.setClipToPadding(false);
     }
 
+    private static void logHeroImpressions(@Nullable Context context, @Nullable List<MusicApi.Item> items) {
+        if (context == null || items == null) return;
+        for (MusicApi.Item item : items) {
+            recordItemImpression(context, item);
+        }
+    }
+
+    private static void recordItemImpression(@Nullable Context context, @Nullable MusicApi.Item item) {
+        if (context == null || item == null || item.gmieRecId == null) return;
+        com.newtube.mobile.gmie.RecommendationHistoryRepository.instance(context)
+                .recordImpressionOnceAsync(
+                        item.gmieRecId,
+                        item.videoId,
+                        item.artistId,
+                        item.gmieRecSource != null ? item.gmieRecSource : "HOME",
+                        item.gmieShelfTitle,
+                        item.gmieRank,
+                        item.gmieScore);
+    }
+
     static void bindItem(View view, MusicApi.Item item) {
+        recordItemImpression(view.getContext(), item);
         TextView title = view.findViewById(R.id.meetune_title);
         TextView subtitle = view.findViewById(R.id.meetune_subtitle);
         ImageView art = view.findViewById(R.id.meetune_art);
@@ -595,7 +772,13 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         if (card instanceof MaterialCardView) { // an artist round, the rest as the layout has them (rows are reused)
             MaterialCardView cover = (MaterialCardView) card;
             if (cover.getTag() == null) cover.setTag(cover.getRadius());
-            cover.setRadius(item.round ? card.getLayoutParams().width / 2f : (Float) cover.getTag());
+            int roundSide = card.getLayoutParams() != null && card.getLayoutParams().width > 0
+                    ? card.getLayoutParams().width
+                    : (card.getLayoutParams() != null && card.getLayoutParams().height > 0
+                            ? card.getLayoutParams().height : card.getWidth());
+            cover.setRadius(item.round
+                    ? (roundSide > 0 ? roundSide / 2f : (Float) cover.getTag())
+                    : (Float) cover.getTag());
         }
         if (art != null) {
             android.graphics.drawable.Drawable cover = new MeeTuneCover(item.title);
@@ -612,11 +795,17 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             }
             // Art comes at 544px for the big cards and the player; a song row's 48dp cover asked at its
             // own size is a tenth of the bytes, so lists and Quick picks fill in far sooner.
-            int side = card != null ? card.getLayoutParams().width : 0;
+            int side = card != null && card.getLayoutParams() != null
+                    ? (card.getLayoutParams().width > 0 ? card.getLayoutParams().width : card.getLayoutParams().height)
+                    : 0;
+            boolean songRow = side > 0 && side <= dp(art.getContext(), 64);
+            android.graphics.drawable.Drawable placeholder = item.icon != 0
+                    ? cover
+                    : AdaptiveSkeletonEngine.createArtworkPlaceholder(art.getContext(), songRow ? 6 : 12);
             String url = item.art != null && side > 0 && side < dp(art.getContext(), 120)
                     ? MusicApi.sized(item.art, side) : item.art;
             com.bumptech.glide.RequestBuilder<android.graphics.drawable.Drawable> request =
-                    Glide.with(art).load(url).placeholder(cover); // no art: its own cover
+                    Glide.with(art).load(url).placeholder(placeholder).error(cover); // no art: its own cover
             int[] fixed = fixedSize(art);
             if (fixed != null) request = request.override(fixed[0], fixed[1]);
             request.listener(new com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable>() {
@@ -706,17 +895,25 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     }
 
     private final class Carousel extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-        private final Row mRow;
-        private final List<MusicApi.Item> mItems;
+        private Row mRow;
+        private List<MusicApi.Item> mItems;
 
         /** Speed dial: pages of 3x3 square tiles, the name over each. */
-        private final boolean mDial;
+        private boolean mDial;
 
         Carousel(Row row, boolean dial) {
             mRow = row;
             mItems = row.shelf.items;
             mDial = dial;
             mShelfPool.setMaxRecycledViews(getItemViewType(0), 12);
+        }
+
+        void update(Row row, boolean dial) {
+            mRow = row;
+            mItems = row.shelf.items;
+            mDial = dial;
+            mShelfPool.setMaxRecycledViews(getItemViewType(0), 12);
+            notifyDataSetChanged();
         }
 
         /** Cells differ only by the shelf's style, so shelves of one style share them. */
@@ -762,7 +959,7 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                     title.setId(R.id.meetune_title);
                     title.setTextColor(0xFFFFFFFF);
                     title.setTextSize(12);
-                    title.setTypeface(com.newtube.mobile.ui.common.AppFont.medium(title.getContext()));
+                    title.setTypeface(MeeTuneFonts.sansMedium(title.getContext()));
                     title.setMaxLines(2);
                     title.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     title.setShadowLayer(dp(context, 3), 0, 0, 0x66000000);
@@ -815,12 +1012,13 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                     lp.setMargins(gap, 0, gap, dp(parent.getContext(), 14));
                     view.setLayoutParams(lp);
                     View card = view.findViewById(R.id.meetune_art_card);
-                    card.getLayoutParams().width = ViewGroup.LayoutParams.MATCH_PARENT;
+                    card.getLayoutParams().width = size;
                     card.getLayoutParams().height = size;
                     ((TextView) view.findViewById(R.id.meetune_title)).setTextSize(13);
                     ((TextView) view.findViewById(R.id.meetune_subtitle)).setTextSize(12);
                 }
             }
+            MeeTuneFonts.applyTree(view);
             return new RecyclerView.ViewHolder(view) { };
         }
 
@@ -925,12 +1123,18 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 STACK_LOADING.remove(key);
                 if (found == null) return; // offline: keeps its lights, tries again next time
                 STACK_COVERS.put(key, found);
-                notifyDataSetChanged();
+                notifyItemRangeChanged(0, getItemCount());
             });
         }
     }
 
-    private static final java.util.Map<String, List<String>> STACK_COVERS = new java.util.HashMap<>();
+    private static final java.util.Map<String, List<String>> STACK_COVERS = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<String, List<String>>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, List<String>> eldest) {
+                    return size() > 100;
+                }
+            });
     private static final java.util.Set<String> STACK_LOADING = new java.util.HashSet<>();
 
     private static final int[] MOOD_COLORS = {0xFF1DB954, 0xFF2D9CDB, 0xFF3F51B5, 0xFFE91E63, 0xFFFF9800, 0xFF9C27B0};

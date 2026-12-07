@@ -152,7 +152,7 @@ public final class MiniPlayerBridge {
     }
 
     /** GUTUBE(issue #233): a card already dismissed must not be saved by a Shorts takeover. */
-    static boolean isClosing() {
+    public static boolean isClosing() {
         return sClosingAbort != null;
     }
 
@@ -290,6 +290,53 @@ public final class MiniPlayerBridge {
         return isActive() ? sActivity.get().getSharedPlayer() : null;
     }
 
+    /** Returns the live player either from an active mini session or a live backgrounded playback activity. */
+    @Nullable
+    public static ExoPlayer getLivePlayer() {
+        ExoPlayer active = getPlayer();
+        if (active != null) {
+            return active;
+        }
+        MobilePlaybackActivity current = MobilePlaybackActivity.getCurrent();
+        if (current != null && !current.isFinishing() && !current.isDestroyed() && !isClosing()) {
+            return current.getSharedPlayer();
+        }
+        return null;
+    }
+
+    /** Returns the live video either from an active mini session or a live backgrounded playback activity. */
+    @Nullable
+    public static Video getLiveVideo() {
+        Video active = getVideo();
+        if (active != null) {
+            return active;
+        }
+        MobilePlaybackActivity current = MobilePlaybackActivity.getCurrent();
+        if (current != null && !current.isFinishing() && !current.isDestroyed() && !isClosing()) {
+            return current.getVideo();
+        }
+        return null;
+    }
+
+    /** Activates mini bridge mode if a live music session is running in a non-resumed playback activity. */
+    public static boolean ensureActiveForLiveMusic() {
+        if (isActive()) {
+            return true;
+        }
+        MobilePlaybackActivity current = MobilePlaybackActivity.getCurrent();
+        if (current == null || current.isFinishing() || current.isDestroyed()
+                || current.isResumedNow() || isClosing() || current.getSharedPlayer() == null) {
+            return false;
+        }
+        Video video = current.getVideo();
+        if (com.newtube.mobile.ui.meetune.MeeTune.isMusicSessionActive()
+                || com.newtube.mobile.ui.meetune.MeeTune.isMusic(video)) {
+            activate(current);
+            return true;
+        }
+        return false;
+    }
+
     /**
      * NEWTUBE(issue #9): give a host card's video frame (an {@link AspectRatioFrameLayout}, see
      * {@code mobile_mini_player_frame}) the playing video's shape. The card is a fixed 16:9 box and
@@ -344,8 +391,15 @@ public final class MiniPlayerBridge {
 
     /** MEETUNE: the next song, from the music pill. No-op when no mini session is active. */
     public static void next() {
-        if (isActive()) {
+        if (ensureActiveForLiveMusic()) {
             sActivity.get().nextFromMiniPlayer();
+        }
+    }
+
+    /** MEETUNE: the previous song, from the music pill. No-op when no mini session is active. */
+    public static void previous() {
+        if (ensureActiveForLiveMusic()) {
+            sActivity.get().previousFromMiniPlayer();
         }
     }
 
@@ -356,7 +410,7 @@ public final class MiniPlayerBridge {
     }
 
     public static boolean claim(boolean music) {
-        if (!isActive()) {
+        if (!isActive() && !ensureActiveForLiveMusic()) {
             com.newtube.mobile.ui.meetune.MeeTubeSongPill.hide();
             return false;
         }

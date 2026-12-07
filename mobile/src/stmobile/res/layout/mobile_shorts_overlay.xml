@@ -34,14 +34,6 @@
         android:layout_height="match_parent"
         android:importantForAccessibility="no" />
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="120dp"
-        android:layout_gravity="top"
-        android:alpha="0.6"
-        android:background="@drawable/mobile_player_top_scrim"
-        android:importantForAccessibility="no" />
-
     <LinearLayout
         android:id="@+id/mobile_shorts_top_bar"
         android:layout_width="match_parent"
@@ -68,7 +60,7 @@
                 android:contentDescription="@string/mobile_back"
                 android:padding="10dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_mobile_back_arrow"
+                android:src="@drawable/ic_shorts_back_rounded"
                 android:tint="@android:color/white" />
 
             <TextView
@@ -98,20 +90,44 @@
                 android:contentDescription="@string/dialog_download"
                 android:padding="10dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_watch_download"
+                android:src="@drawable/ic_shorts_download_rounded"
                 android:tint="@android:color/white" />
 
-            <ImageButton
+            <FrameLayout
                 android:id="@+id/mobile_shorts_mute"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
                 android:layout_marginStart="4dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
                 android:contentDescription="@string/mobile_shorts_mute"
-                android:padding="10dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_player_volume_up"
-                android:tint="@android:color/white" />
+                android:focusable="true"
+                android:padding="10dp">
+
+                <ImageView
+                    android:id="@+id/mobile_shorts_volume_on"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_shorts_volume_on_rounded"
+                    android:tint="@android:color/white" />
+
+                <ImageView
+                    android:id="@+id/mobile_shorts_volume_off"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:alpha="0"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:scaleX="0.45"
+                    android:scaleY="0.45"
+                    android:src="@drawable/ic_shorts_volume_off_rounded"
+                    android:tint="@android:color/white" />
+
+            </FrameLayout>
 
             <ImageButton
                 android:id="@+id/mobile_shorts_search"
@@ -122,19 +138,11 @@
                 android:contentDescription="@string/mobile_search_button"
                 android:padding="10dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_mobile_search"
+                android:src="@drawable/ic_shorts_search_rounded"
                 android:tint="@android:color/white" />
 
         </LinearLayout>
     </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="200dp"
-        android:layout_gravity="bottom"
-        android:alpha="0.55"
-        android:background="@drawable/mobile_player_bottom_scrim"
-        android:importantForAccessibility="no" />
 
     <com.airbnb.lottie.LottieAnimationView
         android:id="@+id/mobile_shorts_heart"
@@ -166,8 +174,8 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:layout_marginStart="16dp"
-        android:layout_marginEnd="88dp"
-        android:layout_marginBottom="28dp"
+        android:layout_marginEnd="80dp"
+        android:layout_marginBottom="@dimen/shorts_rail_bottom_margin"
         android:orientation="vertical">
 
         <LinearLayout
@@ -248,65 +256,142 @@
 
     <LinearLayout
         android:id="@+id/mobile_shorts_actions"
-        android:layout_width="60dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="12dp"
-        android:layout_marginBottom="28dp"
+        android:layout_marginEnd="@dimen/shorts_rail_end_margin"
+        android:layout_marginBottom="@dimen/shorts_rail_bottom_margin"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
-        <ImageButton
-            android:id="@+id/mobile_shorts_like"
-            style="@style/GuTubeShortsAction"
+        <LinearLayout
+            android:id="@+id/mobile_shorts_like_group"
+            android:layout_width="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:contentDescription="@string/mobile_watch_like"
-            android:src="@drawable/ic_watch_thumb_up_outline" />
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/mobile_shorts_like_count"
-            style="@style/GuTubeShortsActionLabel"
-            android:text="@string/mobile_watch_like" />
+            <ImageView
+                android:id="@+id/mobile_shorts_like"
+                style="@style/GuTubeShortsAction"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_shorts_like_outline_rounded" />
 
-        <ImageButton
-            android:id="@+id/mobile_shorts_dislike"
-            style="@style/GuTubeShortsAction"
-            android:layout_marginTop="16dp"
-            android:contentDescription="@string/mobile_watch_dislike"
-            android:src="@drawable/ic_watch_thumb_down_outline" />
+            <TextView
+                android:id="@+id/mobile_shorts_like_count"
+                style="@style/GuTubeShortsActionLabel"
+                android:importantForAccessibility="no"
+                android:text="@string/mobile_watch_like" />
 
-        <TextView
-            style="@style/GuTubeShortsActionLabel"
-            android:text="@string/mobile_watch_dislike" />
+        </LinearLayout>
 
-        <ImageButton
-            android:id="@+id/mobile_shorts_comments"
-            style="@style/GuTubeShortsAction"
-            android:layout_marginTop="16dp"
+        <LinearLayout
+            android:id="@+id/mobile_shorts_comments_group"
+            android:layout_width="48dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/shorts_rail_item_gap"
+            android:minHeight="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
             android:contentDescription="@string/mobile_comments_title"
-            android:src="@drawable/ic_watch_comment" />
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/mobile_shorts_comments_count"
-            style="@style/GuTubeShortsActionLabel"
-            android:text="@string/mobile_comments_title" />
+            <ImageView
+                android:id="@+id/mobile_shorts_comments"
+                style="@style/GuTubeShortsAction"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_shorts_comment_rounded" />
 
-        <ImageButton
-            android:id="@+id/mobile_shorts_share"
-            style="@style/GuTubeShortsAction"
-            android:layout_marginTop="16dp"
+            <TextView
+                android:id="@+id/mobile_shorts_comments_count"
+                style="@style/GuTubeShortsActionLabel"
+                android:importantForAccessibility="no"
+                android:text="@string/mobile_comments_title" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/mobile_shorts_save_group"
+            android:layout_width="48dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/shorts_rail_item_gap"
+            android:minHeight="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/mobile_watch_save"
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/mobile_shorts_save"
+                style="@style/GuTubeShortsAction"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_shorts_save_outline_rounded" />
+
+            <TextView
+                android:id="@+id/mobile_shorts_save_label"
+                style="@style/GuTubeShortsActionLabel"
+                android:importantForAccessibility="no"
+                android:text="@string/mobile_watch_save" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/mobile_shorts_share_group"
+            android:layout_width="48dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/shorts_rail_item_gap"
+            android:minHeight="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
             android:contentDescription="@string/mobile_watch_share"
-            android:src="@drawable/ic_shorts_share" />
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-        <TextView
-            style="@style/GuTubeShortsActionLabel"
-            android:text="@string/mobile_watch_share" />
+            <ImageView
+                android:id="@+id/mobile_shorts_share"
+                style="@style/GuTubeShortsAction"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_shorts_share_rounded" />
 
-        <ImageButton
-            android:id="@+id/mobile_shorts_more"
-            style="@style/GuTubeShortsAction"
-            android:layout_marginTop="16dp"
+            <TextView
+                style="@style/GuTubeShortsActionLabel"
+                android:importantForAccessibility="no"
+                android:text="@string/mobile_watch_share" />
+
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/mobile_shorts_more_group"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginTop="@dimen/shorts_rail_item_gap"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
             android:contentDescription="@string/mobile_menu_more"
-            android:src="@drawable/ic_mobile_more_vert" />
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/mobile_shorts_more"
+                style="@style/GuTubeShortsAction"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_shorts_more_rounded" />
+
+        </FrameLayout>
 
     </LinearLayout>
 

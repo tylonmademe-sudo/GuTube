@@ -3,12 +3,18 @@ package com.liskovsoft.smartyoutubetv2.common.utils;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
+import android.app.Application;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
 import com.liskovsoft.mediaserviceinterfaces.data.ItemGroup;
@@ -50,6 +56,7 @@ import com.liskovsoft.youtubeapi.service.YouTubeMediaItemService;
 import com.liskovsoft.youtubeapi.playlist.impl.YouTubePlaylistInfo;
 
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -57,10 +64,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.WeakHashMap;
 
 import arte.programar.materialfile.MaterialFilePicker;
 import arte.programar.materialfile.ui.FilePickerActivity;
 import arte.programar.materialfile.utils.FileUtils;
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.disposables.Disposable;
 
@@ -78,6 +87,25 @@ public class AppDialogUtil {
     private static final int PLAYER_SPEED_MISC_ID = 143;
     private static final int PITCH_EFFECT_ID = 144;
     private static final int AUDIO_VOLUME_ID = 145;
+    private static final Map<Object, PendingPlaylistRequest> sPendingPlaylistRequests = new WeakHashMap<>();
+
+    private static final class PendingPlaylistRequest {
+        Disposable disposable;
+        @Nullable Application application;
+        @Nullable Application.ActivityLifecycleCallbacks lifecycleCallbacks;
+        boolean cancelled;
+
+        void cancel() {
+            cancelled = true;
+            RxHelper.disposeActions(disposable);
+            disposable = null;
+            if (application != null && lifecycleCallbacks != null) {
+                application.unregisterActivityLifecycleCallbacks(lifecycleCallbacks);
+            }
+            application = null;
+            lifecycleCallbacks = null;
+        }
+    }
     private static final int PLAYER_REPEAT_ID = 146;
     private static final int PLAYER_ENGINE_ID = 147;
     private static final int IGNORE_DURATION_ID = 148;
@@ -1084,24 +1112,164 @@ public class AppDialogUtil {
     }
 
     public static void showAddToPlaylistDialog(Context context, Video video, VideoMenuCallback callback) {
-        if (video == null) {
+        if (video == null || !isValidContext(context)) {
             return;
         }
 
         MediaItemService itemManager = YouTubeMediaItemService.instance();
+        showAddToPlaylistDialog(context, video, callback, itemManager.getPlaylistsInfoObserve(video.videoId));
+    }
 
-        Disposable playlistsInfoAction = itemManager.getPlaylistsInfoObserve(video.videoId)
+    static Disposable showAddToPlaylistDialog(
+            Context context, Video video, VideoMenuCallback callback, Observable<List<PlaylistInfo>> playlistsObserve) {
+        if (video == null || playlistsObserve == null || !isValidContext(context)) {
+            return null;
+        }
+
+        Object owner = unwrapOwner(context);
+        Activity ownerActivity = unwrapActivity(context);
+        WeakReference<Context> contextRef = new WeakReference<>(context);
+        PendingPlaylistRequest request = new PendingPlaylistRequest();
+
+        synchronized (sPendingPlaylistRequests) {
+            PendingPlaylistRequest previous = sPendingPlaylistRequests.put(owner, request);
+            if (previous != null) {
+                previous.cancel();
+            }
+        }
+
+        if (ownerActivity != null && ownerActivity.getApplication() != null) {
+            Application app = ownerActivity.getApplication();
+            Application.ActivityLifecycleCallbacks callbacks = new Application.ActivityLifecycleCallbacks() {
+                @Override
+                public void onActivityCreated(@NonNull Activity activity, Bundle savedInstanceState) {}
+
+                @Override
+                public void onActivityStarted(@NonNull Activity activity) {}
+
+                @Override
+                public void onActivityResumed(@NonNull Activity activity) {}
+
+                @Override
+                public void onActivityPaused(@NonNull Activity activity) {}
+
+                @Override
+                public void onActivityStopped(@NonNull Activity activity) {}
+
+                @Override
+                public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle outState) {}
+
+                @Override
+                public void onActivityDestroyed(@NonNull Activity activity) {
+                    if (activity == ownerActivity) {
+                        cancelPendingPlaylistRequest(owner, request);
+                    }
+                }
+            };
+            request.application = app;
+            request.lifecycleCallbacks = callbacks;
+            app.registerActivityLifecycleCallbacks(callbacks);
+        }
+
+        Disposable disposable = playlistsObserve
+                .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
-                        videoPlaylistInfos -> showAddToPlaylistDialog(context, video, callback, videoPlaylistInfos, null),
+                        videoPlaylistInfos -> {
+                            if (!consumePendingPlaylistRequest(owner, request)) {
+                                return;
+                            }
+                            Context targetContext = contextRef.get();
+                            if (!isValidContext(targetContext)) {
+                                return;
+                            }
+                            showAddToPlaylistDialog(targetContext, video, callback, videoPlaylistInfos, null);
+                        },
                         error -> {
-                            // Fallback to something on error
+                            if (!consumePendingPlaylistRequest(owner, request)) {
+                                return;
+                            }
                             Log.e(TAG, "Get playlists error: %s", error.getMessage());
-                            MessageHelpers.showMessage(context, R.string.section_is_empty);
+                            Context targetContext = contextRef.get();
+                            if (isValidContext(targetContext)) {
+                                MessageHelpers.showMessage(targetContext, R.string.section_is_empty);
+                            }
                         }
                 );
+
+        synchronized (sPendingPlaylistRequests) {
+            if (request.cancelled || sPendingPlaylistRequests.get(owner) != request) {
+                RxHelper.disposeActions(disposable);
+                return null;
+            }
+            request.disposable = disposable;
+        }
+
+        return disposable;
+    }
+
+    private static boolean consumePendingPlaylistRequest(Object owner, PendingPlaylistRequest request) {
+        synchronized (sPendingPlaylistRequests) {
+            if (request.cancelled || sPendingPlaylistRequests.get(owner) != request) {
+                return false;
+            }
+            sPendingPlaylistRequests.remove(owner);
+        }
+        request.cancel();
+        return true;
+    }
+
+    private static void cancelPendingPlaylistRequest(Object owner, PendingPlaylistRequest request) {
+        synchronized (sPendingPlaylistRequests) {
+            if (sPendingPlaylistRequests.get(owner) == request) {
+                sPendingPlaylistRequests.remove(owner);
+            }
+        }
+        request.cancel();
+    }
+
+    private static Object unwrapOwner(Context context) {
+        Activity activity = unwrapActivity(context);
+        return activity != null ? activity : context;
+    }
+
+    private static Activity unwrapActivity(Context context) {
+        Context current = context;
+        while (current instanceof ContextWrapper) {
+            if (current instanceof Activity) {
+                return (Activity) current;
+            }
+            Context base = ((ContextWrapper) current).getBaseContext();
+            if (base == null || base == current) {
+                break;
+            }
+            current = base;
+        }
+        return null;
+    }
+
+    private static boolean isValidContext(Context context) {
+        if (context == null) {
+            return false;
+        }
+        Activity activity = unwrapActivity(context);
+        return activity == null || Utils.checkActivity(activity);
     }
 
     public static void showAddToPlaylistDialog(Context context, Video video, VideoMenuCallback callback, List<PlaylistInfo> playlistInfos, Runnable onFinish) {
+        if (!isValidContext(context)) {
+            return;
+        }
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            WeakReference<Context> contextRef = new WeakReference<>(context);
+            new Handler(Looper.getMainLooper()).post(() -> {
+                Context targetContext = contextRef.get();
+                if (isValidContext(targetContext)) {
+                    showAddToPlaylistDialog(targetContext, video, callback, playlistInfos, onFinish);
+                }
+            });
+            return;
+        }
+
         // NEWTUBE(mobile): an EMPTY list is the signed-out answer, not just the null one - the
         // service short-circuits /playlist/get_add_to_playlist while signed out because it 401s.
         // An empty list built an empty sheet: a titled dialog with nothing in it and no hint that
@@ -1122,7 +1290,8 @@ public class AppDialogUtil {
      * on YouTube the save sheet is where you create one, and a user with no playlist yet had
      * nowhere to go from here.
      */
-    private static void appendNewPlaylistButton(Context context, Video video, AppDialogPresenter dialogPresenter) {
+    private static void appendNewPlaylistButton(
+            Context context, Video video, VideoMenuCallback callback, AppDialogPresenter dialogPresenter) {
         if (video == null || !video.hasVideo()) {
             return;
         }
@@ -1140,7 +1309,12 @@ public class AppDialogUtil {
                                 RxHelper.execute(
                                         createPlaylistFrom(video, newValue),
                                         error -> MessageHelpers.showMessage(context, error.getLocalizedMessage()),
-                                        () -> MessageHelpers.showMessage(context, R.string.saved_to_playlists));
+                                        () -> {
+                                            MessageHelpers.showMessage(context, R.string.saved_to_playlists);
+                                            if (callback != null) {
+                                                callback.onPlaylistItemAdded(video, null);
+                                            }
+                                        });
                                 return true;
                             });
                 }));
@@ -1148,7 +1322,7 @@ public class AppDialogUtil {
 
     private static void appendPlaylistDialogContent(
             Context context, Video video, VideoMenuCallback callback, AppDialogPresenter dialogPresenter, List<PlaylistInfo> playlistInfos) {
-        appendNewPlaylistButton(context, video, dialogPresenter);
+        appendNewPlaylistButton(context, video, callback, dialogPresenter);
 
         List<OptionItem> options = new ArrayList<>();
 
@@ -1156,10 +1330,16 @@ public class AppDialogUtil {
             options.add(UiOptionItem.from(
                     playlistInfo.getTitle(),
                     (item) -> {
+                        final boolean prevSelected = playlistInfo.isSelected();
+                        final boolean nextSelected = item.isSelected();
                         if (playlistInfo instanceof YouTubePlaylistInfo) {
-                            ((YouTubePlaylistInfo) playlistInfo).setSelected(item.isSelected());
+                            ((YouTubePlaylistInfo) playlistInfo).setSelected(nextSelected);
                         }
-                        addRemoveFromPlaylist(context, video, callback, playlistInfo.getPlaylistId(), item.isSelected());
+                        addRemoveFromPlaylist(context, video, callback, playlistInfo.getPlaylistId(), nextSelected, () -> {
+                            if (playlistInfo instanceof YouTubePlaylistInfo) {
+                                ((YouTubePlaylistInfo) playlistInfo).setSelected(prevSelected);
+                            }
+                        });
                         GeneralData.instance(context).setLastPlaylistId(playlistInfo.getPlaylistId());
                         GeneralData.instance(context).setLastPlaylistTitle(playlistInfo.getTitle());
                     },
@@ -1170,7 +1350,7 @@ public class AppDialogUtil {
         dialogPresenter.appendCheckedCategory(null, options);
     }
 
-    private static void addRemoveFromPlaylist(Context context, Video video, VideoMenuCallback callback, String playlistId, boolean add) {
+    private static void addRemoveFromPlaylist(Context context, Video video, VideoMenuCallback callback, String playlistId, boolean add, Runnable onErrorRollback) {
         if (video == null) {
             return;
         }
@@ -1193,9 +1373,19 @@ public class AppDialogUtil {
         }
 
         // Handle error: Maximum playlist size exceeded (> 5000 items)
-        RxHelper.execute(editObserve, error -> MessageHelpers.showLongMessage(context, error.getMessage()),
+        RxHelper.execute(editObserve, error -> {
+                    if (onErrorRollback != null) {
+                        onErrorRollback.run();
+                    }
+                    MessageHelpers.showLongMessage(context, error.getMessage());
+                },
                 // NEWTUBE(#36): pinned playlists (Watch later on the You tab) refetch on next visit.
-                () -> BrowsePresenter.instance(context).onPlaylistEdited());
+                () -> {
+                    BrowsePresenter.instance(context).onPlaylistEdited();
+                    if (add && callback != null) {
+                        callback.onPlaylistItemAdded(video, playlistId);
+                    }
+                });
     }
 
     /**

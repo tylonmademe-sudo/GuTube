@@ -83,17 +83,27 @@ public final class Haptics {
     private static boolean sProbed;
     @Nullable
     private static Vibrator sComposer;
+    @Nullable
+    private static Boolean sOn;
+    private static long sSystemHapticsCheckedAt;
+    private static boolean sSystemHapticsOn = true;
 
     private Haptics() {
     }
 
     /** GUTUBE(haptics): Settings > App > Haptics. Every vibration of the app asks this first. */
     public static boolean isOn(@NonNull Context context) {
-        return context.getSharedPreferences("gutube_app", Context.MODE_PRIVATE).getBoolean("haptics", true);
+        if (sOn == null) {
+            sOn = context.getApplicationContext().getSharedPreferences("gutube_app", Context.MODE_PRIVATE)
+                    .getBoolean("haptics", true);
+        }
+        return sOn;
     }
 
     public static void setOn(@NonNull Context context, boolean on) {
-        context.getSharedPreferences("gutube_app", Context.MODE_PRIVATE).edit().putBoolean("haptics", on).apply();
+        sOn = on;
+        context.getApplicationContext().getSharedPreferences("gutube_app", Context.MODE_PRIVATE)
+                .edit().putBoolean("haptics", on).apply();
     }
 
     /** A boundary crossed while dragging (a chapter on the seek bar, a zoom snap). */
@@ -302,8 +312,13 @@ public final class Haptics {
             return null;
         }
         Context context = view.getContext();
-        if (Settings.System.getInt(context.getContentResolver(),
-                Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) {
+        long now = SystemClock.uptimeMillis();
+        if (now - sSystemHapticsCheckedAt > 1000L) {
+            sSystemHapticsCheckedAt = now;
+            sSystemHapticsOn = Settings.System.getInt(context.getContentResolver(),
+                    Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0;
+        }
+        if (!sSystemHapticsOn) {
             return null;
         }
         if (!sProbed) {

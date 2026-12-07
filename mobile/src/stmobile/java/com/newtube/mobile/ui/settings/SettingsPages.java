@@ -9,6 +9,7 @@ import com.liskovsoft.sharedutils.helpers.AppInfoHelpers;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.AppUpdatePresenter;
 import com.liskovsoft.smartyoutubetv2.common.misc.DiagnosticLog;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
+import com.liskovsoft.smartyoutubetv2.tv.BuildConfig;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.ui.about.AboutShareRows;
 import com.newtube.mobile.ui.common.ThemeMode;
@@ -54,6 +55,15 @@ public final class SettingsPages {
     public static final String DEARROW = "dearrow";
     public static final String DOWNLOADS = "downloads";
     public static final String NOTIFICATIONS = "notifications";
+    public static final String MUSIC_SOUND = "music_sound";
+    public static final String MUSIC_EQUALIZER = "music_equalizer";
+    public static final String MUSIC_STREAMING = "music_streaming";
+    public static final String MUSIC_CANVAS = "music_canvas";
+    public static final String MUSIC_HISTORY = "music_history";
+    public static final String MUSIC_LIBRARY = "music_library";
+    public static final String MUSIC_DOWNLOADS = "music_downloads";
+    public static final String MUSIC_CAR = "music_car";
+    public static final String MUSIC_ADD_ONS = "music_add_ons";
     public static final String BACKUP = "backup";
     public static final String STORAGE = "storage";
     public static final String BATTERY = "battery";
@@ -67,7 +77,7 @@ public final class SettingsPages {
         final CharSequence title;
         final List<SettingsRow> rows;
 
-        Page(CharSequence title, List<SettingsRow> rows) {
+        public Page(CharSequence title, List<SettingsRow> rows) {
             this.title = title;
             this.rows = rows;
         }
@@ -116,6 +126,16 @@ public final class SettingsPages {
                 return DownloadPages.downloads(context);
             case NOTIFICATIONS:
                 return NotificationPages.notifications(context);
+            case MUSIC_SOUND:
+            case MUSIC_EQUALIZER:
+            case MUSIC_STREAMING:
+            case MUSIC_CANVAS:
+            case MUSIC_HISTORY:
+            case MUSIC_LIBRARY:
+            case MUSIC_DOWNLOADS:
+            case MUSIC_CAR:
+            case MUSIC_ADD_ONS:
+                return com.newtube.mobile.ui.meetune.MeeTuneSettings.buildPage(context, id);
             case BACKUP:
                 return AppPages.backup(context);
             case STORAGE:
@@ -165,6 +185,24 @@ public final class SettingsPages {
                 null, SPONSORBLOCK).summary(() -> PlayerPages.sponsorBlockSummary(context)));
         rows.add(SettingsRow.page(R.drawable.ic_settings_dearrow, context.getString(R.string.dearrow_provider),
                 null, DEARROW).summary(() -> PlayerPages.deArrowSummary(context)));
+
+        rows.add(SettingsRow.header(context.getString(R.string.meetune_name)));
+        rows.add(SettingsRow.page(R.drawable.ic_settings_audio, context.getString(R.string.meetune_set_sound_playback),
+                null, MUSIC_SOUND));
+        rows.add(SettingsRow.page(R.drawable.ic_settings_quality, context.getString(R.string.meetune_set_stream),
+                null, MUSIC_STREAMING));
+        rows.add(SettingsRow.page(R.drawable.ic_meetune_video, context.getString(R.string.meetune_set_canvas),
+                null, MUSIC_CANVAS));
+        rows.add(SettingsRow.page(R.drawable.ic_mobile_history, context.getString(R.string.meetune_history),
+                null, MUSIC_HISTORY));
+        rows.add(SettingsRow.page(R.drawable.ic_settings_backup, context.getString(R.string.meetune_set_library),
+                null, MUSIC_LIBRARY));
+        rows.add(SettingsRow.page(R.drawable.ic_nav_downloads_outline, context.getString(R.string.header_downloads),
+                null, MUSIC_DOWNLOADS));
+        rows.add(SettingsRow.page(R.drawable.ic_mobile_car, context.getString(R.string.meetune_set_car),
+                null, MUSIC_CAR));
+        rows.add(SettingsRow.page(R.drawable.ic_meetune_addon, context.getString(R.string.meetune_set_addons),
+                null, MUSIC_ADD_ONS));
 
         rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_group_other)));
         rows.add(SettingsRow.page(R.drawable.ic_settings_backup, context.getString(R.string.mobile_settings_backup),
@@ -238,6 +276,11 @@ public final class SettingsPages {
             rows.add(icon(R.drawable.ic_about_campaign, SettingsRow.toggle(context.getString(R.string.mobile_settings_update_prompt),
                     context.getString(R.string.mobile_settings_update_prompt_summary),
                     () -> !updates.isPromptOff(), on -> updates.setPromptOff(!on))));
+            if (BuildConfig.DEBUG) {
+                rows.add(icon(R.drawable.ic_mobile_update, SettingsRow.action("Preview GitHub Updater",
+                        "Debug only · Opens live updater UI from GitHub",
+                        page -> com.newtube.mobile.update.GitHubAppUpdater.previewLatestRelease(page.requireActivity()))));
+            }
         }
 
         return new Page(context.getString(R.string.about_app, context.getString(R.string.app_name)), rows);

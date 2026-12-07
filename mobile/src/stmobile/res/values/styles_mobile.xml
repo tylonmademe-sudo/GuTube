@@ -653,27 +653,27 @@
 
     <!-- GUTUBE(shorts): the vertical player's action column (mobile_shorts_overlay). -->
     <style name="GuTubeShortsAction">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:layout_height">48dp</item>
-        <item name="android:padding">10dp</item>
-        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:layout_width">@dimen/shorts_rail_icon_size</item>
+        <item name="android:layout_height">@dimen/shorts_rail_icon_size</item>
+        <item name="android:padding">0dp</item>
         <item name="android:scaleType">fitCenter</item>
         <item name="android:tint">@android:color/white</item>
     </style>
     <style name="GuTubeShortsActionLabel">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:layout_marginTop">@dimen/shorts_rail_label_gap</item>
         <item name="android:fontFamily">@font/roboto_medium</item>
         <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
         <item name="android:maxLines">1</item>
-        <item name="android:shadowColor">#B3000000</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:shadowColor">#66000000</item>
         <item name="android:shadowDx">0</item>
         <item name="android:shadowDy">1</item>
-        <item name="android:shadowRadius">4</item>
+        <item name="android:shadowRadius">2</item>
         <item name="android:textColor">@android:color/white</item>
-        <item name="android:textSize">12sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">@dimen/shorts_rail_label_text_size</item>
     </style>
 
     <!-- GUTUBE(loader): the other loaders of the picker (Loader), over the default neon ring. -->

@@ -1,7 +1,15 @@
 package com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu;
 
+import android.app.Activity;
+import android.app.Application;
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
 import com.liskovsoft.mediaserviceinterfaces.ServiceManager;
 import com.liskovsoft.mediaserviceinterfaces.data.FeedbackEndpoint;
@@ -39,7 +47,9 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil;
+import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.disposables.Disposable;
 
@@ -47,9 +57,29 @@ import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 public class VideoMenuPresenter extends BaseMenuPresenter {
     private static final String TAG = VideoMenuPresenter.class.getSimpleName();
+    private static final Map<Object, PendingMenuRequest> sPendingMenuRequests = new WeakHashMap<>();
+
+    private static final class PendingMenuRequest {
+        volatile boolean cancelled;
+        Disposable disposable;
+        @Nullable Application application;
+        @Nullable Application.ActivityLifecycleCallbacks lifecycleCallbacks;
+
+        synchronized void cancel() {
+            cancelled = true;
+            RxHelper.disposeActions(disposable);
+            disposable = null;
+            if (application != null && lifecycleCallbacks != null) {
+                application.unregisterActivityLifecycleCallbacks(lifecycleCallbacks);
+            }
+            application = null;
+            lifecycleCallbacks = null;
+        }
+    }
     private final MediaItemService mMediaItemService;
     private final AppDialogPresenter mDialogPresenter;
     private final MediaServiceManager mServiceManager;
@@ -102,7 +132,11 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         int ACTION_REMOVE_AUTHOR = 7;
         /** GUTUBE(#65): the video is back in the playlist (Undo), or its removal failed. */
         int ACTION_RESTORE_TO_PLAYLIST = 8;
+        int ACTION_ADD_TO_PLAYLIST = 9;
         void onItemAction(Video videoItem, int action);
+        default void onPlaylistItemAdded(Video videoItem, @androidx.annotation.Nullable String playlistId) {
+            onItemAction(videoItem, ACTION_ADD_TO_PLAYLIST);
+        }
     }
 
     public static class MenuAction {
@@ -158,7 +192,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
     }
 
     public void showMenu(Video video) {
-        if (video == null) {
+        if (video == null || !isValidContext(getContext())) {
             return;
         }
 
@@ -169,37 +203,210 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
     }
 
     private void bootstrapPrepareAndShowDialogSigned() {
+        if (mVideo == null) {
+            return;
+        }
+        bootstrapPrepareAndShowDialogSigned(mMediaItemService.getPlaylistsInfoObserve(mVideo.videoId));
+    }
+
+    Disposable bootstrapPrepareAndShowDialogSigned(Observable<List<PlaylistInfo>> playlistsObserve) {
+        Context context = getContext();
+        if (mVideo == null || !isValidContext(context)) {
+            return null;
+        }
+
         mPlaylistInfos = null;
         RxHelper.disposeActions(mPlaylistsInfoAction);
-        if (isAddToRecentPlaylistButtonEnabled() || isOwnPlaylistCandidate()) {
-            mPlaylistsInfoAction = mMediaItemService.getPlaylistsInfoObserve(mVideo.videoId)
-                    .subscribe(
-                            videoPlaylistInfos -> {
-                                mPlaylistInfos = videoPlaylistInfos;
-                                prepareAndShowDialogSigned();
-                            },
-                            error -> {
-                                Log.e(TAG, "Add to recent playlist error: %s", error.getMessage());
-                                // NEWTUBE(#36): the playlist lookup only adds rows - a failed one
-                                // must not swallow the whole menu (it used to show nothing).
-                                if (PhoneUi.isEnabled()) {
-                                    prepareAndShowDialogSigned();
-                                }
-                            }
-                    );
-        } else {
+        Object owner = unwrapOwner(context);
+
+        if (!isAddToRecentPlaylistButtonEnabled() && !isOwnPlaylistCandidate()) {
+            cancelOwnerPendingMenuRequest(owner);
             prepareAndShowDialogSigned();
+            return null;
+        }
+
+        if (playlistsObserve == null) {
+            return null;
+        }
+
+        Activity ownerActivity = unwrapActivity(context);
+        WeakReference<Object> ownerRef = new WeakReference<>(owner);
+        WeakReference<Context> contextRef = new WeakReference<>(context);
+        WeakReference<Activity> activityRef = new WeakReference<>(ownerActivity);
+        PendingMenuRequest request = new PendingMenuRequest();
+
+        synchronized (sPendingMenuRequests) {
+            PendingMenuRequest previous = sPendingMenuRequests.put(owner, request);
+            if (previous != null) {
+                previous.cancel();
+            }
+            if (ownerActivity != null && ownerActivity.getApplication() != null && !request.cancelled) {
+                registerDestroyCallback(ownerActivity.getApplication(), activityRef, ownerRef, request);
+            }
+        }
+
+        Disposable disposable = playlistsObserve
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(
+                        videoPlaylistInfos -> {
+                            if (!consumePendingMenuRequest(ownerRef, request)) {
+                                return;
+                            }
+                            Context targetContext = contextRef.get();
+                            if (!isValidContext(targetContext)) {
+                                return;
+                            }
+                            mPlaylistInfos = videoPlaylistInfos;
+                            prepareAndShowDialogSigned();
+                        },
+                        error -> {
+                            if (!consumePendingMenuRequest(ownerRef, request)) {
+                                return;
+                            }
+                            Log.e(TAG, "Add to recent playlist error: %s", error.getMessage());
+                            // NEWTUBE(#36): the playlist lookup only adds rows - a failed one
+                            // must not swallow the whole menu (it used to show nothing).
+                            Context targetContext = contextRef.get();
+                            if (PhoneUi.isEnabled() && isValidContext(targetContext)) {
+                                prepareAndShowDialogSigned();
+                            }
+                        }
+                );
+
+        synchronized (sPendingMenuRequests) {
+            if (request.cancelled || sPendingMenuRequests.get(owner) != request) {
+                RxHelper.disposeActions(disposable);
+                return null;
+            }
+            request.disposable = disposable;
+            mPlaylistsInfoAction = disposable;
+        }
+
+        return disposable;
+    }
+
+    private static void registerDestroyCallback(
+            Application app,
+            WeakReference<Activity> activityRef,
+            WeakReference<Object> ownerRef,
+            PendingMenuRequest request) {
+        Application.ActivityLifecycleCallbacks callbacks = new Application.ActivityLifecycleCallbacks() {
+            @Override
+            public void onActivityCreated(@NonNull Activity activity, Bundle savedInstanceState) {}
+
+            @Override
+            public void onActivityStarted(@NonNull Activity activity) {}
+
+            @Override
+            public void onActivityResumed(@NonNull Activity activity) {}
+
+            @Override
+            public void onActivityPaused(@NonNull Activity activity) {}
+
+            @Override
+            public void onActivityStopped(@NonNull Activity activity) {}
+
+            @Override
+            public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle outState) {}
+
+            @Override
+            public void onActivityDestroyed(@NonNull Activity activity) {
+                Activity tracked = activityRef.get();
+                if (tracked == null) {
+                    request.cancel();
+                } else if (activity == tracked) {
+                    cancelPendingMenuRequest(ownerRef.get(), request);
+                }
+            }
+        };
+        request.application = app;
+        request.lifecycleCallbacks = callbacks;
+        app.registerActivityLifecycleCallbacks(callbacks);
+    }
+
+    private static boolean consumePendingMenuRequest(WeakReference<Object> ownerRef, PendingMenuRequest request) {
+        Object owner = ownerRef.get();
+        if (owner == null) {
+            request.cancel();
+            return false;
+        }
+        synchronized (sPendingMenuRequests) {
+            if (request.cancelled || sPendingMenuRequests.get(owner) != request) {
+                return false;
+            }
+            sPendingMenuRequests.remove(owner);
+        }
+        request.cancel();
+        return true;
+    }
+
+    private static void cancelPendingMenuRequest(@Nullable Object owner, PendingMenuRequest request) {
+        if (owner != null) {
+            synchronized (sPendingMenuRequests) {
+                if (sPendingMenuRequests.get(owner) == request) {
+                    sPendingMenuRequests.remove(owner);
+                }
+            }
+        }
+        request.cancel();
+    }
+
+    private static void cancelOwnerPendingMenuRequest(Object owner) {
+        PendingMenuRequest previous;
+        synchronized (sPendingMenuRequests) {
+            previous = sPendingMenuRequests.remove(owner);
+        }
+        if (previous != null) {
+            previous.cancel();
         }
     }
 
+    private static Object unwrapOwner(Context context) {
+        Activity activity = unwrapActivity(context);
+        return activity != null ? activity : context;
+    }
+
+    @Nullable
+    private static Activity unwrapActivity(Context context) {
+        Context current = context;
+        while (current instanceof ContextWrapper) {
+            if (current instanceof Activity) {
+                return (Activity) current;
+            }
+            Context base = ((ContextWrapper) current).getBaseContext();
+            if (base == null || base == current) {
+                break;
+            }
+            current = base;
+        }
+        return null;
+    }
+
+    private static boolean isValidContext(Context context) {
+        if (context == null) {
+            return false;
+        }
+        Activity activity = unwrapActivity(context);
+        return activity == null || Utils.checkActivity(activity);
+    }
+
     private void prepareAndShowDialogSigned() {
-        if (getContext() == null) {
+        Context context = getContext();
+        if (!isValidContext(context)) {
+            return;
+        }
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (isValidContext(getContext())) {
+                    prepareAndShowDialogSigned();
+                }
+            });
             return;
         }
 
         appendReturnToBackgroundVideoButton();
 
-        for (Long menuItem : MainUIData.instance(getContext()).getMenuItemsOrdered()) {
+        for (Long menuItem : MainUIData.instance(context).getMenuItemsOrdered()) {
             MenuAction menuAction = mMenuMapping.get(menuItem);
             if (menuAction != null) {
                 menuAction.run();
@@ -214,13 +421,22 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
     }
 
     private void prepareAndShowDialogUnsigned() {
-        if (getContext() == null) {
+        Context context = getContext();
+        if (!isValidContext(context)) {
+            return;
+        }
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (isValidContext(getContext())) {
+                    prepareAndShowDialogUnsigned();
+                }
+            });
             return;
         }
 
         appendReturnToBackgroundVideoButton();
 
-        for (Long menuItem : MainUIData.instance(getContext()).getMenuItemsOrdered()) {
+        for (Long menuItem : MainUIData.instance(context).getMenuItemsOrdered()) {
             MenuAction menuAction = mMenuMapping.get(menuItem);
             if (menuAction != null && !menuAction.isAuth()) {
                 menuAction.run();

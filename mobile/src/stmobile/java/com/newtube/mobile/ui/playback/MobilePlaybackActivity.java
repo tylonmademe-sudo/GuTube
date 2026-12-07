@@ -47,6 +47,8 @@ import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import com.newtube.mobile.ui.common.TouchDelegateGroup;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
@@ -193,6 +195,7 @@ public class MobilePlaybackActivity extends MobileActivity
     private DoubleTapPlayerViewImpl mPlayerView;
     private YouTubeOverlay mYouTubeOverlay;
     private View mControlsRoot;
+    @Nullable private TouchDelegateGroup mTouchDelegateGroup;
     private WindowInsetsCompat mLastInsets;
     @Nullable private View mTopScrim;
     @Nullable private View mBottomScrim;
@@ -554,6 +557,9 @@ public class MobilePlaybackActivity extends MobileActivity
 
         @Override
         public void playEnd() {
+            if (mExoPlayerController != null) {
+                mExoPlayerController.notifyGmieCrossfadeEnd();
+            }
             mPresenter.onPlayEnd();
         }
 
@@ -866,6 +872,11 @@ public class MobilePlaybackActivity extends MobileActivity
         cancelClose();
         super.onNewIntent(intent);
         setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(com.newtube.mobile.ui.meetune.MeeTune.EXTRA_MUSIC_SESSION, false)) {
+            overridePendingTransition(0, 0);
+        } else if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+            com.newtube.mobile.ui.meetune.MeeTune.markExternalVideoLaunch();
+        }
         if (intent != null && intent.hasExtra(WatchProgressStore.EXTRA_START_POSITION_MS)) {
             long pos = intent.getLongExtra(WatchProgressStore.EXTRA_START_POSITION_MS, 0L);
             if (pos > 0L) {
@@ -933,6 +944,15 @@ public class MobilePlaybackActivity extends MobileActivity
         MobilePlaybackActivity player = sCurrent.get();
         return player != null && !player.mIsStopped && !player.isFinishing() && !player.isDestroyed()
                 && !player.isInPipModeNow();
+    }
+
+    @Nullable
+    public static MobilePlaybackActivity getCurrent() {
+        return sCurrent.get();
+    }
+
+    public boolean isResumedNow() {
+        return mIsResumed;
     }
 
     /** Pinned as far as the launcher restore is concerned (see {@link #mPipStateStale}). */
@@ -1440,6 +1460,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 applyControlsInsets();
             }
             fitChapterButton();
+            updatePlayerTouchTargets();
         });
         // ...and on the video box's, which the controls fill: hidden controls are GONE, never laid
         // out, so a rotation while they were away (the phone turned; a fullscreen swipe puts them
@@ -1549,7 +1570,13 @@ public class MobilePlaybackActivity extends MobileActivity
         // two views cover the same box), so the first tap's controls do not swallow the second tap
         // of a double tap, and a double tap seeks with the controls up too. A single tap still
         // hides them (the detector's click toggles). The click listener above stays for TalkBack.
-        mControlsRoot.setOnTouchListener((v, event) -> mPlayerView.onTouchEvent(event));
+        if (mControlsRoot instanceof ViewGroup) {
+            mTouchDelegateGroup = new TouchDelegateGroup((ViewGroup) mControlsRoot);
+            mControlsRoot.setTouchDelegate(mTouchDelegateGroup);
+        }
+        mControlsRoot.setOnTouchListener((v, event) ->
+                (mTouchDelegateGroup != null && mTouchDelegateGroup.onTouchEvent(event))
+                        || mPlayerView.onTouchEvent(event));
         // A tap right after one that revealed the controls may be the second of a double tap: it
         // goes to the detector whole, not to a control that just appeared under the finger. Except
         // play/pause, like YouTube (measured 21.18): a quick double tap on the middle of a hidden
@@ -1600,6 +1627,9 @@ public class MobilePlaybackActivity extends MobileActivity
         // Manual previous/next skip (auto-advance already handled by the controllers).
         if (mPrevButton != null) {
             mPrevButton.setOnClickListener(v -> {
+                if (mExoPlayerController != null) {
+                    mExoPlayerController.markGmiePendingSkip("PLAYER_PREV");
+                }
                 if (mPresenter != null) {
                     mPresenter.onPreviousClicked();
                 }
@@ -1608,6 +1638,9 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         if (mNextButton != null) {
             mNextButton.setOnClickListener(v -> {
+                if (mExoPlayerController != null) {
+                    mExoPlayerController.markGmiePendingSkip("PLAYER_NEXT");
+                }
                 if (mPresenter != null) {
                     mPresenter.onNextClicked();
                 }
@@ -2377,6 +2410,10 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void destroyPlayerObjects() {
+        destroyPlayerObjects(!isChangingConfigurations());
+    }
+
+    private void destroyPlayerObjects(boolean finishing) {
         if (mPlayer == null) {
             return;
         }
@@ -2409,7 +2446,7 @@ public class MobilePlaybackActivity extends MobileActivity
             mBenchTicker = null;
         }
         mPlayerView.setPlayer(null);
-        mExoPlayerController.release();
+        mExoPlayerController.release(finishing);
         mPlayer = null;
     }
 
@@ -2462,7 +2499,22 @@ public class MobilePlaybackActivity extends MobileActivity
     @Override
     protected void onResume() {
         super.onResume();
+        Video currentVideo = getVideo();
+        Intent currentIntent = getIntent();
+        boolean musicIntent = currentIntent != null
+                && currentIntent.getBooleanExtra(com.newtube.mobile.ui.meetune.MeeTune.EXTRA_MUSIC_SESSION, false);
+        if (currentVideo != null && (musicIntent
+                || com.newtube.mobile.ui.meetune.MeeTune.isMusicSessionActive()
+                || com.newtube.mobile.ui.meetune.MeeTune.isMusic(currentVideo))) {
+            if (!com.newtube.mobile.ui.meetune.MeeTune.isMusic(currentVideo)) {
+                com.newtube.mobile.ui.meetune.MeeTune.registerSessionTrack(this, currentVideo);
+            }
+            if (mMeeTune == null || !mMeeTune.isShown()) {
+                updateMeeTune(currentVideo);
+            }
+        }
         if (mMeeTune != null) {
+            mMeeTune.setHostActive(true);
             mMeeTune.restore(); // MEETUNE: back from the mini card, the music look comes back
             if (mMeeTune.isShown() && layoutOrientation() != Configuration.ORIENTATION_LANDSCAPE) {
                 applyMeeTuneImmersiveBars(true);
@@ -2566,6 +2618,17 @@ public class MobilePlaybackActivity extends MobileActivity
             // player's first frame is up.
             FrameGate.afterNextFrame(mContainer, HOST_CARD_FOLD_WAIT_MS,
                     () -> MiniPlayerBridge.foldHostCard(null));
+        } else if (fromMini && mMeeTune != null && mMeeTune.isShown()) {
+            // Zero-flicker static reveal: keep container visible at 1:1 scale, clear any morph,
+            // and restore the music player cleanly without cross-scale or downward drop.
+            overridePendingTransition(0, 0);
+            mMorphStartPending = false;
+            resetMorph();
+            if (mContainer != null) {
+                mContainer.setVisibility(View.VISIBLE);
+            }
+            mMeeTune.restore();
+            MiniPlayerBridge.foldHostCard(null);
         } else if (fromMini && mContainer != null) {
             // Plain mini-card expansion: zero-stall 120Hz reverse of minimize from the card rectangle.
             overridePendingTransition(0, 0);
@@ -2630,6 +2693,9 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         mIsResumed = false;
+        if (mMeeTune != null) {
+            mMeeTune.setHostActive(false);
+        }
         if (mAmbient != null) {
             mAmbient.stop();
         }
@@ -2641,6 +2707,7 @@ public class MobilePlaybackActivity extends MobileActivity
     @Override
     protected void onStop() {
         saveCurrentWatchPosition(getVideo());
+        com.newtube.mobile.gmie.MusicEventTracker.instance(this).flushAsync();
         super.onStop();
 
         mIsStopped = true;
@@ -2795,6 +2862,9 @@ public class MobilePlaybackActivity extends MobileActivity
 
         // The only playback activity (singleInstance) is going away: no mini session can outlive it.
         MiniPlayerBridge.deactivate();
+        if (isFinishing()) {
+            com.newtube.mobile.ui.meetune.MeeTune.clearMusicSession(this);
+        }
 
         // Fix situations when the engine wasn't properly destroyed (mirrors PlaybackFragment).
         destroyPlayerObjects();
@@ -2809,6 +2879,14 @@ public class MobilePlaybackActivity extends MobileActivity
 
         if (mPresenter != null && mPresenter.getView() == this) {
             mPresenter.onViewDestroyed();
+        }
+
+        if (mTouchDelegateGroup != null) {
+            mTouchDelegateGroup.clear();
+            mTouchDelegateGroup = null;
+        }
+        if (mControlsRoot != null) {
+            mControlsRoot.setTouchDelegate(null);
         }
 
         super.onDestroy();
@@ -2887,9 +2965,11 @@ public class MobilePlaybackActivity extends MobileActivity
             return;
         }
         // GUTUBE(audio-only): leaving a playing video always opens PiP, unless the headphones are
-        // on - then onStop keeps the audio going.
-        if (mAudioOnly) {
-            logPip("leave-skip reason=audio-mode");
+        // on - then onStop keeps the audio going. Also never put a GuTube Music track into PiP.
+        if (mAudioOnly
+                || com.newtube.mobile.ui.meetune.MeeTune.isMusic(getVideo())
+                || com.newtube.mobile.ui.meetune.MeeTune.isMusicSessionActive()) {
+            logPip("leave-skip reason=audio-or-music");
             return;
         }
         logPip("leave-enter");
@@ -3224,7 +3304,8 @@ public class MobilePlaybackActivity extends MobileActivity
             // minimize preview - it was left mid-shrink with every gesture locked out.
             return;
         }
-        if (mMeeTune != null && mMeeTune.isShown() && mMeeTune.isSubPageOpen()) {
+        if (mMeeTune != null && mMeeTune.isShown()) {
+            // Static player: disable Predictive Back shrink/drop preview completely.
             return;
         }
         beginMinimizeMorph();
@@ -3250,8 +3331,23 @@ public class MobilePlaybackActivity extends MobileActivity
         if (!moving) {
             beginMinimizeMorph();
         }
+        if (mMeeTune != null && mMeeTune.isShown()) {
+            // Pre-sync and show the mini-pill BEFORE fading out the player so zero pop-in occurs.
+            com.newtube.mobile.ui.meetune.MeeTune.flyToPill(1f, getVideo(), isPlaying(), false);
+            setMorphBlur(0f);
+            setWindowBackdropAlpha(mMorphOverOwnBackdrop ? 1f : 0f);
+            View content = findViewById(android.R.id.content);
+            if (content != null && content.getBackground() != null) {
+                content.getBackground().setAlpha(0);
+            }
+            mMeeTune.animateStaticDismiss(140L, () -> {
+                minimizeByDrag();
+                overridePendingTransition(0, 0);
+            });
+            return;
+        }
         float remaining = Math.max(0f, 1f - mMorphFraction);
-        long maxMs = (mMeeTune != null && mMeeTune.isShown()) ? 200L : BACK_MINIMIZE_MS;
+        long maxMs = BACK_MINIMIZE_MS;
         long durationMs = Math.max(100L, Math.round(maxMs * remaining));
         // Already moving under the finger: continue decelerating. From rest (the button, a key):
         // the gentle-start curve, as the open does.
@@ -3385,6 +3481,7 @@ public class MobilePlaybackActivity extends MobileActivity
             android.util.Log.d(com.liskovsoft.smartyoutubetv2.common.misc.NetPath.TAG,
                     "pip dismissed -> closing playback");
         }
+        com.newtube.mobile.ui.meetune.MeeTune.clearMusicSession(this);
         if (mPresenter != null) {
             mPresenter.onFinish();
         }
@@ -3676,6 +3773,33 @@ public class MobilePlaybackActivity extends MobileActivity
         }
     }
 
+    private void updatePlayerTouchTargets() {
+        if (mTouchDelegateGroup == null) {
+            return;
+        }
+        mTouchDelegateGroup.updateTargets(
+                dp(48),
+                mBackButton,
+                findViewById(R.id.mobile_player_audio),
+                mCastButton,
+                mSubtitlesButton,
+                mPlayerScreenshot,
+                mMoreButton,
+                mPrevButton,
+                mPlayPauseButton,
+                mNextButton,
+                mPlayerLike,
+                mPlayerDislike,
+                mPlayerComments,
+                mPlayerChat,
+                mPlayerDownload,
+                findViewById(R.id.mobile_player_share),
+                mActionsToggle,
+                mFullscreenButton,
+                findViewById(R.id.mobile_player_more_hint),
+                mPlayerLock);
+    }
+
     private int getActionsScrollMarginEnd() {
         View bottomEnd = findViewById(R.id.mobile_player_bottom_end);
         if (bottomEnd != null) {
@@ -3931,26 +4055,40 @@ public class MobilePlaybackActivity extends MobileActivity
                         | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
                 decor.setSystemUiVisibility(decor.getSystemUiVisibility() & ~clear);
             }
+            WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, decor);
+            if (bars != null) {
+                bars.show(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
+            }
             applySystemBarsForOrientation(layoutOrientation(), false);
             return;
         }
         applyDisplayCutoutMode(true);
         window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
-                | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+                | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
+                | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false);
         if (Build.VERSION.SDK_INT < 30) {
-            decor.setSystemUiVisibility(decor.getSystemUiVisibility()
-                    | View.SYSTEM_UI_FLAG_FULLSCREEN
+            int clear = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+            decor.setSystemUiVisibility((decor.getSystemUiVisibility() & ~clear)
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         }
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, decor);
         if (bars != null) {
-            bars.setSystemBarsBehavior(
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             bars.hide(WindowInsetsCompat.Type.statusBars());
             bars.show(WindowInsetsCompat.Type.navigationBars());
+            bars.setAppearanceLightStatusBars(false);
+            bars.setAppearanceLightNavigationBars(false);
         }
     }
 
@@ -4356,6 +4494,8 @@ public class MobilePlaybackActivity extends MobileActivity
                 && mExoPlayerController != null
                 && mExoPlayerController.getPlayWhenReady()
                 && !mAudioOnly // GUTUBE(audio-only): Home keeps the sound going, no PiP window
+                && !com.newtube.mobile.ui.meetune.MeeTune.isMusic(getVideo())
+                && !com.newtube.mobile.ui.meetune.MeeTune.isMusicSessionActive()
                 && MiniPip.isAutoEnabled(this); // GUTUBE(issue #103)
     }
 
@@ -4398,6 +4538,9 @@ public class MobilePlaybackActivity extends MobileActivity
     private void updateMeeTune(@Nullable Video item) {
         boolean music = item != null && com.newtube.mobile.ui.meetune.MeeTune.isMusic(item)
                 && com.newtube.mobile.ui.meetune.MeeTune.musicPlayer(this);
+        if (mPlaybackService != null) {
+            mPlaybackService.setContentIntent(buildContentIntent());
+        }
         com.newtube.mobile.ui.meetune.MeeTuneEq.setPlaying(music); // MeeTune's equalizer: its songs only
         if (mExoPlayerController != null) { // MeeTune's Streaming quality: its songs only
             mExoPlayerController.setMaxAudioBitrate(music
@@ -4485,6 +4628,9 @@ public class MobilePlaybackActivity extends MobileActivity
             @Override public boolean playing() {
                 return mExoPlayerController != null && mExoPlayerController.getPlayWhenReady();
             }
+            @Override public boolean buffering() {
+                return mPlayer != null && mPlayer.getPlaybackState() == Player.STATE_BUFFERING;
+            }
             @Override public void playPause() {
                 if (mExoPlayerController != null) {
                     mExoPlayerController.setPlayWhenReady(!mExoPlayerController.getPlayWhenReady());
@@ -4496,11 +4642,17 @@ public class MobilePlaybackActivity extends MobileActivity
                 }
             }
             @Override public void previous() {
+                if (mExoPlayerController != null) {
+                    mExoPlayerController.markGmiePendingSkip("PREVIOUS");
+                }
                 if (mPresenter != null) {
                     mPresenter.onPreviousClicked();
                 }
             }
             @Override public void next() {
+                if (mExoPlayerController != null) {
+                    mExoPlayerController.markGmiePendingSkip("NEXT");
+                }
                 if (mPresenter != null) {
                     mPresenter.onNextClicked();
                 }
@@ -4532,6 +4684,15 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             @Nullable @Override public androidx.media3.common.Format audioFormat() {
                 return mExoPlayerController != null ? mExoPlayerController.getPlayingAudioFormat() : null;
+            }
+            @Override public void prepareVideoSource(
+                    com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo formatInfo,
+                    java.util.function.Consumer<androidx.media3.exoplayer.source.MediaSource> onMain) {
+                if (mExoPlayerController != null) {
+                    mExoPlayerController.buildSourceAsync(formatInfo, onMain);
+                } else {
+                    onMain.accept(null);
+                }
             }
         };
     }
@@ -4742,9 +4903,15 @@ public class MobilePlaybackActivity extends MobileActivity
                     updatePipActions();
                 } else if (intent != null && ACTION_PIP_PREV.equals(intent.getAction()) && mPresenter != null) {
                     logPip("action prev");
+                    if (mExoPlayerController != null) {
+                        mExoPlayerController.markGmiePendingSkip("PIP_PREV");
+                    }
                     mPresenter.onPreviousClicked();
                 } else if (intent != null && ACTION_PIP_NEXT.equals(intent.getAction()) && mPresenter != null) {
                     logPip("action next");
+                    if (mExoPlayerController != null) {
+                        mExoPlayerController.markGmiePendingSkip("PIP_NEXT");
+                    }
                     mPresenter.onNextClicked();
                 } else if (intent != null && intent.getBooleanExtra(EXTRA_AUDIO_TOGGLE, false)) {
                     setAudioOnly(!mAudioOnly); // the mini card's headphones
@@ -4966,6 +5133,9 @@ public class MobilePlaybackActivity extends MobileActivity
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
             mPlaybackService = ((MobilePlaybackService.LocalBinder) binder).getService();
+            if (mPlaybackService == null) {
+                return;
+            }
             mServiceBound = true;
             mPlaybackService.setOnExternalPlay(MobilePlaybackActivity.this::onExternalPlay);
             if (mPlayer != null) {
@@ -5015,9 +5185,13 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private PendingIntent buildContentIntent() {
         Intent intent = new Intent(this, MobilePlaybackActivity.class);
-        // REORDER_TO_FRONT: the player may sit BELOW Browse in the shared task (mini-player);
+        // REORDER_TO_FRONT: the player may sit BELOW Browse/MeeTune in the shared task (mini-player);
         // a notification tap must surface the existing instance, not stack a duplicate.
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        if (com.newtube.mobile.ui.meetune.MeeTune.isMusicSessionActive()
+                || com.newtube.mobile.ui.meetune.MeeTune.isMusic(getVideo())) {
+            intent.putExtra(com.newtube.mobile.ui.meetune.MeeTune.EXTRA_MUSIC_SESSION, true);
+        }
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
         return PendingIntent.getActivity(this, 0, intent, piFlags);
@@ -5775,6 +5949,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mIsEnded) {
             // Replay from the start.
             mIsEnded = false;
+            mExoPlayerController.notifyGmieManualReplay();
             mExoPlayerController.setPositionMs(0);
             mExoPlayerController.setPlayWhenReady(true);
             if (mPresenter != null) {
@@ -7854,6 +8029,7 @@ public class MobilePlaybackActivity extends MobileActivity
         watch.like = mWatchLike;
         watch.dislike = mWatchDislike;
         watch.share = mWatchShare;
+        watch.save = mWatchSave;
         watch.download = mWatchDownload;
         watch.subscribe = mWatchSubscribe;
         watch.subscribeLabel = mWatchSubscribe;
@@ -7982,6 +8158,8 @@ public class MobilePlaybackActivity extends MobileActivity
     private void likeShort(float x, float y) {
         if (getButtonState(R.id.action_thumbs_up) != BUTTON_ON && mWatchLike != null) {
             mWatchLike.performClick();
+        } else if (mShorts != null && mShorts.isActive()) {
+            mShorts.popLikeIcon();
         }
         mShorts.popHeart(x, y);
     }
@@ -8012,6 +8190,14 @@ public class MobilePlaybackActivity extends MobileActivity
         return isShortsMode() || (mPortraitFull && !isLandscape());
     }
 
+    private final Runnable mHideWatchScroll = () -> {
+        if (mPortraitFull && mWatchScroll != null) {
+            mWatchScroll.setVisibility(View.GONE);
+            mWatchScroll.setAlpha(1f);
+            mWatchScroll.setTranslationY(0f);
+        }
+    };
+
     private void setPortraitFull(boolean on) {
         if (on == mPortraitFull || (on && (isLandscape() || isShortsMode() || mIsInPip || mPipEnterPending))) {
             return;
@@ -8031,20 +8217,16 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         if (on && mWatchScroll != null) {
             // The growing box pushes the page off the bottom, fading, instead of it vanishing at once.
+            mWatchScroll.removeCallbacks(mHideWatchScroll);
             mWatchScroll.setVisibility(View.VISIBLE);
             mWatchScroll.animate().cancel();
-            mWatchScroll.animate().alpha(0f)
+            mWatchScroll.animate().setStartDelay(0).alpha(0f)
                     .translationY(mWatchScroll.getTranslationY() + 96 * getResources().getDisplayMetrics().density)
                     .setDuration(PORTRAIT_FULL_MS).setInterpolator(Motion.EMPHASIZED_ACCELERATE).start();
-            mWatchScroll.postDelayed(() -> {
-                if (mPortraitFull && mWatchScroll != null) {
-                    mWatchScroll.setVisibility(View.GONE);
-                    mWatchScroll.setAlpha(1f);
-                    mWatchScroll.setTranslationY(0f);
-                }
-            }, PORTRAIT_FULL_MS);
+            mWatchScroll.postDelayed(mHideWatchScroll, PORTRAIT_FULL_MS);
         } else if (!on && mWatchScroll != null) {
             // Coming back, the page rises in under the shrinking box instead of popping in.
+            mWatchScroll.removeCallbacks(mHideWatchScroll);
             mWatchScroll.animate().cancel();
             mWatchScroll.setAlpha(0f);
             mWatchScroll.setTranslationY(64 * getResources().getDisplayMetrics().density);
@@ -8946,7 +9128,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mMorphFraction = f;
         if (mMeeTune != null && mMeeTune.isShown()) {
             float settled = Math.max(0f, Math.min(1f, f));
-            setMorphBlur(settled);
+            setMorphBlur(0f);
             setWindowBackdropAlpha(mMorphOverOwnBackdrop ? 1f : Math.max(0f, 1f - settled * 1.25f));
             View content = findViewById(android.R.id.content);
             if (content != null && content.getBackground() != null) {
@@ -9395,7 +9577,10 @@ public class MobilePlaybackActivity extends MobileActivity
         // last-resumed mini host is exactly the Activity visible through this translucent
         // window during the drag. Falling back to Home only when no host exists (deep link).
         MiniPlayerBridge.MiniHost host = MiniPlayerBridge.getMiniHost();
-        final Class<?> hostView = host != null ? host.getMiniHostViewClass() : BrowseView.class;
+        final Class<?> hostView = host != null ? host.getMiniHostViewClass()
+                : (com.newtube.mobile.ui.meetune.MeeTune.isMusicSessionActive()
+                        || com.newtube.mobile.ui.meetune.MeeTune.isMusic(getVideo())
+                        ? com.newtube.mobile.ui.meetune.MeeTuneActivity.class : BrowseView.class);
 
         Runnable showHost = () -> {
             // prepareMiniHostForHandoff may run this a frame or more later, so re-check: the same
@@ -9419,9 +9604,6 @@ public class MobilePlaybackActivity extends MobileActivity
             // and startView's "already top" guard would skip the reorder entirely, stranding the
             // transparent player window above the host (observed: taps fell through to nothing).
             getViewManager().removeTop(this);
-            if (mMeeTune != null && mMeeTune.isShown()) {
-                applyMeeTuneImmersiveBars(false);
-            }
         };
 
         boolean prepared = MiniPlayerBridge.prepareMiniHostForHandoff(showHost);
@@ -9539,6 +9721,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mMiniBeforeShorts = null;
         mMiniHostBeforeShorts = null;
         mMiniQueue = null;
+        com.newtube.mobile.ui.meetune.MeeTune.clearMusicSession(this);
         mExoPlayerController.setOnVideoLoaded(null);
         if (mPresenter != null) {
             mPresenter.onFinish();
@@ -9551,8 +9734,33 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** MEETUNE: the music pill's next button, while the song plays minimized. */
     void nextFromMiniPlayer() {
+        if (mExoPlayerController != null) {
+            mExoPlayerController.markGmiePendingSkip("MINI_NEXT");
+        }
         if (mPresenter != null) {
             mPresenter.onNextClicked();
+        }
+    }
+
+    /** MEETUNE: the music pill's previous button/swipe, while the song plays minimized. */
+    void previousFromMiniPlayer() {
+        if (mExoPlayerController != null) {
+            mExoPlayerController.markGmiePendingSkip("MINI_PREVIOUS");
+        }
+        if (mPresenter != null) {
+            mPresenter.onPreviousClicked();
+        }
+    }
+
+    public void notifyGmieSkipFromService(@androidx.annotation.NonNull String direction) {
+        if (mExoPlayerController != null) {
+            mExoPlayerController.markGmiePendingSkip(direction);
+        }
+    }
+
+    public void notifyGmieMetadataEnriched(@androidx.annotation.NonNull com.newtube.mobile.gmie.GmieModels.TrackSnapshot enriched) {
+        if (mExoPlayerController != null) {
+            mExoPlayerController.notifyGmieMetadataEnriched(enriched);
         }
     }
 
@@ -12635,6 +12843,11 @@ public class MobilePlaybackActivity extends MobileActivity
             return;
         }
         int ratingAfter = currentRating();
+        Video currentVideo = getVideo();
+        if (currentVideo != null && currentVideo.videoId != null) {
+            com.newtube.mobile.ui.meetune.MeeTune.syncLikedFromMenu(
+                    currentVideo.videoId, actionId == R.id.action_thumbs_up && stateAfter == BUTTON_ON);
+        }
         // NEWTUBE(haptics): the tap took effect - a click and a pop of the thumb, like YouTube's.
         boolean like = actionId == R.id.action_thumbs_up;
         Haptics.click(like ? mWatchLike : mWatchDislike);
@@ -12643,7 +12856,11 @@ public class MobilePlaybackActivity extends MobileActivity
         View actionsTarget = mActionsScroll != null ? mActionsScroll : mActionsRow;
         boolean pill = actionsTarget != null && actionsTarget.isShown();
         View likeIcon = mShorts != null && mShorts.isActive() ? mShorts.likeIcon() : pill ? mPlayerLike : mWatchLikeIcon;
-        if (!like) {
+        if (like) {
+            if (stateAfter == BUTTON_ON && mShorts != null && mShorts.isActive()) {
+                mShorts.popLikeIcon();
+            }
+        } else {
             View dislikeTarget = mShorts != null && mShorts.isActive() ? mShorts.dislikeIcon() : pill ? mPlayerDislike : mWatchDislikeIcon;
             Motion.pop(dislikeTarget);
         }
@@ -12774,6 +12991,9 @@ public class MobilePlaybackActivity extends MobileActivity
             mWatchSaveIcon.setImageResource(on ? R.drawable.ic_mobile_check : R.drawable.ic_player_playlist_add);
             if (mWatchSaveLabel != null) {
                 mWatchSaveLabel.setText(on ? R.string.mobile_watch_saved : R.string.mobile_watch_save);
+            }
+            if (mShorts != null) {
+                mShorts.setSaved(on);
             }
         } else if (buttonId == R.id.action_subscribe && mWatchSubscribe != null) {
             mWatchSubscribe.setText(on ? R.string.mobile_watch_subscribed : R.string.mobile_watch_subscribe);
@@ -13744,7 +13964,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void restartEngine() {
-        destroyPlayerObjects();
+        destroyPlayerObjects(false);
         createPlayerObjects();
     }
 
@@ -13904,6 +14124,20 @@ public class MobilePlaybackActivity extends MobileActivity
     public void setVideo(Video item) {
         if (item != null && item != getVideo() && mExoPlayerController != null) {
             mExoPlayerController.setOnVideoLoaded(null);
+        }
+        boolean externalLaunch = com.newtube.mobile.ui.meetune.MeeTune.consumeExternalVideoLaunch()
+                || PlayerTransitionBridge.hasPending()
+                || (item != null && item.belongsToShorts());
+        if (item != null && item.videoId != null) {
+            if (com.newtube.mobile.ui.meetune.MeeTune.isMusic(item)) {
+                com.newtube.mobile.ui.meetune.MeeTune.registerSessionTrack(this, item);
+            } else if (externalLaunch) {
+                com.newtube.mobile.ui.meetune.MeeTune.clearMusicSession(this);
+            } else if (com.newtube.mobile.ui.meetune.MeeTune.isMusicSessionActive()) {
+                // Background / auto-advance / radio / notification next transition inside an active
+                // music session: auto-register so MeeTune.isMusic(item) stays true (e.g. Door -> Dreiton).
+                com.newtube.mobile.ui.meetune.MeeTune.registerSessionTrack(this, item);
+            }
         }
         parkOtherSide(item); // MEETUNE: before mMiniQueue below is the new video's
         // GUTUBE(issue #233): every Shorts entry reaches here before replacing the old Video or

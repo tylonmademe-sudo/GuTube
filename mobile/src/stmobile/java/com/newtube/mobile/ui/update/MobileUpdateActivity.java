@@ -70,7 +70,7 @@ public class MobileUpdateActivity extends MobileActivity implements AppUpdates.L
     /** After an update: the installed version's notes. */
     private static final int MODE_WHATS_NEW = 3;
     /** Share of the screen the notes may take before they scroll (the buttons stay visible). */
-    private static final float NOTES_MAX_HEIGHT_FRACTION = 0.45f;
+    private static final float NOTES_MAX_HEIGHT_FRACTION = 0.58f;
 
     /** The sheet on screen, between onStart and onStop - see {@link #isShowing()}. */
     @Nullable private static WeakReference<MobileUpdateActivity> sShown;

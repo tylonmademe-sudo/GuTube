@@ -50,6 +50,7 @@ public final class GlassDrawable extends Drawable {
     private final Paint mRim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Spotlight mSpotlight;
     private final RectF mShape = new RectF();
+    private final Outline mOutline = new Outline();
     private final int[] mLoc = new int[2];
     private final int[] mSourceLoc = new int[2];
     private int mRecordedX = Integer.MIN_VALUE;
@@ -231,9 +232,8 @@ public final class GlassDrawable extends Drawable {
             int w = Math.round(mShape.width());
             int h = Math.round(mShape.height());
             mNode.setPosition(0, 0, w, h);
-            Outline outline = new Outline();
-            outline.setRoundRect(0, 0, w, h, r);
-            mNode.setOutline(outline);
+            mOutline.setRoundRect(0, 0, w, h, r);
+            mNode.setOutline(mOutline);
             Canvas recording = mNode.beginRecording();
             recording.translate(-mRecordedX, -mRecordedY);
             // GUTUBE(issue #250): the source's own ground first, as GlassView does: text on a bare

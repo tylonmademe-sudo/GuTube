@@ -247,6 +247,9 @@ public final class SheetGlass {
             mLive = live;
         }
 
+        private static final java.util.concurrent.ExecutorService BLUR_EXEC =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "sheet-glass-blur"));
+
         void copy() {
             int pageW = mDecor.getWidth();
             int pageH = mDecor.getHeight();
@@ -268,12 +271,16 @@ public final class SheetGlass {
                 PixelCopy.request(mPage, page, result -> {
                     boolean copied = result == PixelCopy.SUCCESS;
                     if (copied && !mLive) {
-                        // The message pill is frosted, not see-through: twice the blur, shapes gone.
-                        blur(page, mTint != 0
+                        final int radius = mTint != 0
                                 ? LiquidGlassEngine.BLUR_SHEET_BOX_RADIUS * 2
-                                : LiquidGlassEngine.BLUR_SHEET_BOX_RADIUS);
+                                : LiquidGlassEngine.BLUR_SHEET_BOX_RADIUS;
+                        BLUR_EXEC.execute(() -> {
+                            blur(page, radius);
+                            mMain.post(() -> show(page, origin, pageW, pageH));
+                        });
+                    } else {
+                        show(copied ? page : null, origin, pageW, pageH);
                     }
-                    show(copied ? page : null, origin, pageW, pageH);
                 }, mMain);
             } catch (IllegalArgumentException e) {
                 // The page's window has no surface (already gone): keep what the sheet shows.

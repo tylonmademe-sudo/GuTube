@@ -8,4 +8,6 @@
     <item name="mobile_sheet_rim" type="id" />
     <!-- MEETUNE: in-flight switch guard on the content view. -->
     <item name="meetune_switching" type="id" />
+    <!-- GUTUBE(nav spring): per-item SpringPair owned by the item view (avoids static WeakHashMap cycle). -->
+    <item name="mobile_nav_spring_pair" type="id" />
 </resources>

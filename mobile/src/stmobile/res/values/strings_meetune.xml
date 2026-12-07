@@ -28,6 +28,7 @@
     <string name="meetune_share">Share</string>
     <string name="meetune_shuffle">Shuffle</string>
     <string name="meetune_mood">Find Your Mood</string>
+    <string name="meetune_picked_for_you">Picked for you</string>
     <string name="meetune_error">Could not reach YouTube Music.</string>
     <string name="meetune_retry">Try again</string>
     <string name="meetune_empty">Nothing here yet.</string>
@@ -59,6 +60,12 @@
         <item quantity="other">%1$s · %2$d songs</item>
     </plurals>
     <string name="meetune_queue">Up next</string>
+    <string name="meetune_player_tab">Player</string>
+    <string name="meetune_song">Song</string>
+    <string name="meetune_video">Video</string>
+    <string name="meetune_now_playing">Now Playing</string>
+    <string name="meetune_hint_up_next">Swipe up for Lyrics &amp; Queue</string>
+    <string name="meetune_hint_up_next_song">Up Next · %1$s</string>
     <string name="meetune_queue_title">Queue</string>
     <string name="meetune_queue_search">Search songs</string>
     <string name="meetune_queue_close">Close queue</string>
@@ -272,11 +279,16 @@
     <string name="meetune_download_already_here">Already downloaded. Find it in Library &gt; Downloads</string>
     <string name="meetune_downloading">Downloading %1$d%%</string>
     <string name="meetune_download_failed">Download failed</string>
-    <!-- MEETUNE(play mode): the player's mode button, shown as the tap's message too. -->
+    <!-- MEETUNE(play mode): standard Shuffle & Repeat controls, flashed briefly in the card caption. -->
     <string name="meetune_mode_autoplay">Autoplay on</string>
     <string name="meetune_mode_shuffle">Shuffle on</string>
     <string name="meetune_mode_repeat_one">Repeat this song</string>
     <string name="meetune_mode_off">Autoplay off</string>
+    <string name="meetune_shuffle_on">Shuffle on</string>
+    <string name="meetune_shuffle_off">Shuffle off</string>
+    <string name="meetune_repeat_all">Repeat all</string>
+    <string name="meetune_repeat_one">Repeat one</string>
+    <string name="meetune_repeat_off">Repeat off</string>
     <!-- MEETUNE(library on this phone): playlists and saved pages with no account. -->
     <string name="meetune_on_phone">On this phone</string>
     <string name="meetune_new_playlist">New playlist</string>
@@ -354,4 +366,14 @@
     <string name="meetune_car_note">The car plays at your Streaming quality. Say \"Hey Google, play my liked songs on GuTube\" (or my downloads, my recents, my mix, or any song or artist).</string>
     <string name="meetune_car_show">Show GuTube Music in Android Auto</string>
     <string name="meetune_car_show_summary">Android Auto hides apps that aren\'t from the Play Store until you allow them. Tap here to open its settings, scroll down and tap Version about 10 times, then open the three-dot menu, Developer settings, and turn on Unknown sources. Reconnect to the car and GuTube Music shows with your other music apps.</string>
+    <string name="meetune_suggestions_title">Suggestions</string>
+    <string name="meetune_not_interested">Not interested</string>
+    <string name="meetune_not_interested_done">Got it, we\'ll show this less</string>
+    <string name="meetune_gmie_pill">GMIE</string>
+    <string name="meetune_gmie_control_center">GMIE Intelligence Control Center</string>
+    <string name="meetune_gmie_toggle">Personalization Engine (GMIE)</string>
+    <string name="meetune_gmie_on">ON</string>
+    <string name="meetune_gmie_off">OFF</string>
+    <string name="meetune_gmie_refresh">Refresh</string>
+    <string name="meetune_gmie_clear">Clear Diagnostics</string>
 </resources>

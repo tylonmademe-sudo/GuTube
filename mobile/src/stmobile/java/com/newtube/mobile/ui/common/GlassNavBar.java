@@ -69,14 +69,10 @@ public final class GlassNavBar {
             if (!mSuppress) {
                 Haptics.nav(nav, Float.isNaN(mDragFromX) ? 40 : 30, 255);
                 int itemId = item.getItemId();
-                if (playLens(itemId)) {
-                    nav.postOnAnimation(() -> mListener.onChosen(itemId));
-                } else {
-                    if (bar.getScaleX() == 1f && !YouTubeMode.isOn(activity)) {
-                        Motion.nudge(bar);
-                    }
-                    mListener.onChosen(itemId);
+                if (!playLens(itemId) && bar.getScaleX() == 1f && !YouTubeMode.isOn(activity)) {
+                    Motion.nudge(bar);
                 }
+                mListener.onChosen(itemId);
             }
             return true;
         });

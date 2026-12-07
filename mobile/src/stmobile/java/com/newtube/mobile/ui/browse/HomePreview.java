@@ -54,6 +54,30 @@ public final class HomePreview implements HomePreviewPlayer.Callback {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    private static java.lang.ref.WeakReference<HomePreview> sCurrent = new java.lang.ref.WeakReference<>(null);
+
+    /** Mutes any active Home inline preview immediately when GuTube Music starts or resumes audio. */
+    public static void muteActivePreview() {
+        HomePreview active = sCurrent.get();
+        if (active != null && !active.mMuted) {
+            active.mMuted = true;
+            if (active.mPlayer != null) {
+                active.mPlayer.setMuted(true);
+            }
+            active.syncButtons();
+        }
+    }
+
+    private static boolean isMusicAudioActive() {
+        androidx.media3.exoplayer.ExoPlayer music = com.newtube.mobile.ui.playback.MiniPlayerBridge.getLivePlayer();
+        if (music == null || !music.getPlayWhenReady()) {
+            return false;
+        }
+        Video liveVideo = com.newtube.mobile.ui.playback.MiniPlayerBridge.getLiveVideo();
+        return com.newtube.mobile.ui.meetune.MeeTune.isMusicSessionActive()
+                || com.newtube.mobile.ui.meetune.MeeTune.isMusic(liveVideo);
+    }
+
     private final Context mContext;
     private final RecyclerView mGrid;
     private final BooleanSupplier mAllowed;
@@ -99,6 +123,7 @@ public final class HomePreview implements HomePreviewPlayer.Callback {
 
     HomePreview(@NonNull RecyclerView grid, @NonNull BooleanSupplier allowed) {
         mContext = grid.getContext();
+        sCurrent = new java.lang.ref.WeakReference<>(this);
         mGrid = grid;
         mAllowed = allowed;
         mDp = mContext.getResources().getDisplayMetrics().density;
@@ -167,6 +192,9 @@ public final class HomePreview implements HomePreviewPlayer.Callback {
         mMute = button(0);
         mMute.setOnClickListener(v -> {
             mMuted = !mMuted;
+            if (!mMuted) {
+                com.newtube.mobile.ui.meetune.MeeTune.pauseActiveMusic();
+            }
             prefs(mContext).edit().putBoolean("home_preview_muted", mMuted).apply();
             mPlayer.setMuted(mMuted);
             syncButtons();
@@ -180,6 +208,9 @@ public final class HomePreview implements HomePreviewPlayer.Callback {
         });
 
         mPlayer = new HomePreviewPlayer(mContext, mTexture, this);
+        if (isMusicAudioActive()) {
+            mMuted = true;
+        }
         mPlayer.setMuted(mMuted);
         mPlayer.setCaptions(mCaptions);
 
@@ -251,6 +282,9 @@ public final class HomePreview implements HomePreviewPlayer.Callback {
     void release() {
         stop();
         mPlayer.release();
+        if (sCurrent.get() == this) {
+            sCurrent = new java.lang.ref.WeakReference<>(null);
+        }
     }
 
     private void pick() {
@@ -318,6 +352,10 @@ public final class HomePreview implements HomePreviewPlayer.Callback {
         mProgress.getLayoutParams().height = dp(3);
         mMute.setVisibility(View.GONE);
         mCc.setVisibility(View.GONE);
+        if (isMusicAudioActive()) {
+            mMuted = true;
+        }
+        mPlayer.setMuted(mMuted);
         ViewGroup frame = (ViewGroup) card.thumbnailFrame();
         frame.addView(mOverlay, 1, new FrameLayout.LayoutParams(-1, -1)); // under the duration badge
         mPlayer.play(card.video().videoId);
@@ -355,6 +393,10 @@ public final class HomePreview implements HomePreviewPlayer.Callback {
         mProgress.setVisibility(View.VISIBLE);
         mScrub.setVisibility(View.VISIBLE);
         mMute.setVisibility(View.VISIBLE);
+        if (isMusicAudioActive() && !mMuted) {
+            mMuted = true;
+            mPlayer.setMuted(true);
+        }
         syncButtons();
         mMain.removeCallbacks(mTick);
         mMain.post(mTick);

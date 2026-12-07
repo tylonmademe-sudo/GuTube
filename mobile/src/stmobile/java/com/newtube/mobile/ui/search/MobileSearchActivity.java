@@ -27,6 +27,7 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions;
+import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
@@ -46,6 +47,8 @@ import com.newtube.mobile.ui.playback.MobileMiniPlayerController;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import io.reactivex.rxjava3.disposables.Disposable;
 
 /**
  * Touch Search screen (Wave 4b).
@@ -85,6 +88,14 @@ public class MobileSearchActivity extends MobileActivity
     /** Pause after the last keystroke before hitting the suggest endpoint. */
     private static final long SUGGEST_DEBOUNCE_MS = 200;
 
+    public static final String EXTRA_ADD_PLAYLIST_ID = "com.newtube.mobile.extra.ADD_PLAYLIST_ID";
+    public static final String EXTRA_ADD_PLAYLIST_TITLE = "com.newtube.mobile.extra.ADD_PLAYLIST_TITLE";
+    public static final String EXTRA_PLAYLIST_ADDED = "com.newtube.mobile.extra.PLAYLIST_ADDED";
+
+    private static final String STATE_ADD_PLAYLIST_ID = "state_add_playlist_id";
+    private static final String STATE_ADD_PLAYLIST_TITLE = "state_add_playlist_title";
+    private static final String STATE_PLAYLIST_ADDED = "state_playlist_added";
+
     private SearchPresenter mPresenter;
 
     /** Docks the live player card when a video opened from these results is minimized. */
@@ -93,25 +104,12 @@ public class MobileSearchActivity extends MobileActivity
     private EditText mSearchInput;
     /**
      * GUTUBE(playlist page): the playlist page's + opens search to add videos (YouTube's Watch later
-     * +). While set, a tapped video goes into that playlist instead of playing. Ends with the screen.
+     * +). While set, a tapped video goes into that playlist instead of playing. Scoped to this Activity.
      */
-    @Nullable private static String sAddPlaylistId;
-    @Nullable private static String sAddPlaylistTitle;
-    @Nullable private static String sAddedTo;
-
-    public static void startAddingTo(String playlistId, String title) {
-        sAddPlaylistId = playlistId;
-        sAddPlaylistTitle = title;
-    }
-
-    /** True once after videos were added to {@code playlistId}, so its page reloads. */
-    public static boolean consumeAdded(String playlistId) {
-        boolean added = playlistId.equals(sAddedTo);
-        if (added) {
-            sAddedTo = null;
-        }
-        return added;
-    }
+    @Nullable private String mAddPlaylistId;
+    @Nullable private String mAddPlaylistTitle;
+    private boolean mPlaylistAdded;
+    @Nullable private Disposable mAddToPlaylistAction;
     private ImageButton mBackButton;
     private ImageButton mClearButton;
     private ImageButton mMicButton;
@@ -169,6 +167,8 @@ public class MobileSearchActivity extends MobileActivity
 
         setContentView(R.layout.activity_mobile_search);
 
+        restorePlaylistAddState(savedInstanceState, getIntent());
+
         registerBackHandler(this::handleBack);
 
         bindViews();
@@ -181,6 +181,9 @@ public class MobileSearchActivity extends MobileActivity
         mMicButton.setOnClickListener(v -> startVoiceRecognition());
 
         mPresenter = SearchPresenter.instance(this);
+        if (mAddPlaylistId != null) {
+            mPresenter.resetLaunchState();
+        }
         mPresenter.setView(this);
         mPresenter.onViewInitialized();
 
@@ -596,7 +599,7 @@ public class MobileSearchActivity extends MobileActivity
         if (mPresenter == null) {
             return;
         }
-        if (sAddPlaylistId != null && video.hasVideo()) {
+        if (mAddPlaylistId != null && video.hasVideo()) {
             addToPlaylist(video);
             return;
         }
@@ -786,10 +789,7 @@ public class MobileSearchActivity extends MobileActivity
         if (mPresenter != null) {
             mPresenter.onViewResumed();
         }
-        if (mSearchInput != null) { // GUTUBE(playlist page): say which playlist a tap adds to
-            mSearchInput.setHint(sAddPlaylistId != null
-                    ? getString(R.string.mobile_playlist_add_hint, sAddPlaylistTitle) : getString(R.string.mobile_search_hint));
-        }
+        updateSearchInputHint();
         // Last-resumed host wins: a video opened from these results minimizes back onto them.
         MiniPlayerBridge.registerMiniHost(this);
         if (mMiniPlayer != null) {
@@ -797,14 +797,80 @@ public class MobileSearchActivity extends MobileActivity
         }
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        applyPlaylistAddIntent(intent);
+        if (mAddPlaylistId != null && mPresenter != null) {
+            mPresenter.resetLaunchState();
+        }
+        updateSearchInputHint();
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString(STATE_ADD_PLAYLIST_ID, mAddPlaylistId);
+        outState.putString(STATE_ADD_PLAYLIST_TITLE, mAddPlaylistTitle);
+        outState.putBoolean(STATE_PLAYLIST_ADDED, mPlaylistAdded);
+    }
+
+    private void restorePlaylistAddState(@Nullable Bundle savedInstanceState, @Nullable Intent intent) {
+        if (savedInstanceState != null) {
+            mAddPlaylistId = savedInstanceState.getString(STATE_ADD_PLAYLIST_ID);
+            mAddPlaylistTitle = savedInstanceState.getString(STATE_ADD_PLAYLIST_TITLE);
+            mPlaylistAdded = savedInstanceState.getBoolean(STATE_PLAYLIST_ADDED, false);
+            if (mPlaylistAdded && mAddPlaylistId != null) {
+                setPlaylistAddedResult();
+            }
+        } else {
+            applyPlaylistAddIntent(intent);
+        }
+    }
+
+    private void applyPlaylistAddIntent(@Nullable Intent intent) {
+        mAddPlaylistId = intent != null ? intent.getStringExtra(EXTRA_ADD_PLAYLIST_ID) : null;
+        mAddPlaylistTitle = intent != null ? intent.getStringExtra(EXTRA_ADD_PLAYLIST_TITLE) : null;
+        mPlaylistAdded = false;
+    }
+
+    private void updateSearchInputHint() {
+        if (mSearchInput != null) { // GUTUBE(playlist page): say which playlist a tap adds to
+            mSearchInput.setHint(mAddPlaylistId != null
+                    ? getString(R.string.mobile_playlist_add_hint, mAddPlaylistTitle != null ? mAddPlaylistTitle : "")
+                    : getString(R.string.mobile_search_hint));
+        }
+    }
+
+    private void setPlaylistAddedResult() {
+        Intent result = new Intent();
+        result.putExtra(EXTRA_ADD_PLAYLIST_ID, mAddPlaylistId);
+        result.putExtra(EXTRA_PLAYLIST_ADDED, true);
+        setResult(RESULT_OK, result);
+    }
+
     private void addToPlaylist(Video video) {
-        String playlistId = sAddPlaylistId;
-        String title = sAddPlaylistTitle;
-        com.liskovsoft.sharedutils.rx.RxHelper.execute(
+        String playlistId = mAddPlaylistId;
+        if (playlistId == null) {
+            return;
+        }
+        String title = mAddPlaylistTitle != null ? mAddPlaylistTitle : "";
+        RxHelper.disposeActions(mAddToPlaylistAction);
+        mAddToPlaylistAction = RxHelper.execute(
                 com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.instance().addToPlaylistObserve(playlistId, video.videoId),
-                error -> com.newtube.mobile.ui.common.MobileSnackbar.show(this, R.string.feedback_failed),
+                error -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    com.newtube.mobile.ui.common.MobileSnackbar.show(this, R.string.feedback_failed);
+                },
                 () -> {
-                    sAddedTo = playlistId;
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    mPlaylistAdded = true;
+                    setPlaylistAddedResult();
                     com.newtube.mobile.ui.common.MobileSnackbar.show(this, getString(R.string.added_to, title));
                 });
     }
@@ -813,10 +879,6 @@ public class MobileSearchActivity extends MobileActivity
     protected void onPause() {
         if (mNoInternetController != null) {
             mNoInternetController.onPause();
-        }
-        if (isFinishing()) {
-            sAddPlaylistId = null; // add mode lasts as long as this search screen
-            sAddPlaylistTitle = null;
         }
         // Free the mini bar's video surface whenever this screen leaves the foreground - the
         // playback activity may be about to re-claim it (expand / new video).
@@ -841,6 +903,8 @@ public class MobileSearchActivity extends MobileActivity
 
     @Override
     protected void onDestroy() {
+        RxHelper.disposeActions(mAddToPlaylistAction);
+        mAddToPlaylistAction = null;
         if (mNoInternetController != null) {
             mNoInternetController.onDestroy();
         }

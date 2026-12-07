@@ -52,8 +52,15 @@ public final class NavBloom extends Drawable {
     private final BottomNavigationView mBar;
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Rect mRect = new Rect();
+    private final int[] mColors = new int[FALLOFF.length];
     private final float mRadius;
     @Nullable private ValueAnimator mAnimator;
+    @Nullable private RadialGradient mShader;
+    private float mLastCx = Float.NaN;
+    private float mLastCy = Float.NaN;
+    private float mLastR = Float.NaN;
+    private int mLastAlpha = -1;
+    private int mLastRgb = -1;
     private int mItemId;
     private int mTintedMode = -1;
     private boolean mTintDirty = true;
@@ -74,9 +81,27 @@ public final class NavBloom extends Drawable {
         NavBloom bloom = new NavBloom(bar);
         bar.setBackground(bloom);
         bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> bloom.mTintDirty = true); // a rebuilt menu has new item views
-        bar.getViewTreeObserver().addOnPreDrawListener(() -> {
+        final android.view.ViewTreeObserver.OnPreDrawListener preDraw = () -> {
             bloom.track();
             return true;
+        };
+        if (bar.isAttachedToWindow()) {
+            bar.getViewTreeObserver().addOnPreDrawListener(preDraw);
+        }
+        bar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(@NonNull View v) {
+                v.getViewTreeObserver().addOnPreDrawListener(preDraw);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(@NonNull View v) {
+                v.getViewTreeObserver().removeOnPreDrawListener(preDraw);
+                if (bloom.mAnimator != null) {
+                    bloom.mAnimator.cancel();
+                    bloom.mAnimator = null;
+                }
+            }
         });
     }
 
@@ -248,11 +273,18 @@ public final class NavBloom extends Drawable {
         int alpha = Math.round(HEART_ALPHA * mSwell);
         int rgb = mColor & 0x00FFFFFF;
         // An eased (Gaussian-like) falloff: two straight ramps met in a ring the eye picks out.
-        int[] colors = new int[FALLOFF.length];
-        for (int i = 0; i < colors.length; i++) {
-            colors[i] = rgb | (Math.round(alpha * FALLOFF[i]) << 24);
+        if (mShader == null || mCx != mLastCx || mCy != mLastCy || r != mLastR || alpha != mLastAlpha || rgb != mLastRgb) {
+            for (int i = 0; i < mColors.length; i++) {
+                mColors[i] = rgb | (Math.round(alpha * FALLOFF[i]) << 24);
+            }
+            mShader = new RadialGradient(mCx, mCy, r, mColors, null, Shader.TileMode.CLAMP);
+            mPaint.setShader(mShader);
+            mLastCx = mCx;
+            mLastCy = mCy;
+            mLastR = r;
+            mLastAlpha = alpha;
+            mLastRgb = rgb;
         }
-        mPaint.setShader(new RadialGradient(mCx, mCy, r, colors, null, Shader.TileMode.CLAMP));
         canvas.save();
         canvas.scale(1f, FLATTEN, mCx, mCy);
         canvas.drawCircle(mCx, mCy, r, mPaint);

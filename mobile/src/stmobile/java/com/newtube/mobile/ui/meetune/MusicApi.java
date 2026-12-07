@@ -1,12 +1,14 @@
 package com.newtube.mobile.ui.meetune;
 
 import android.content.Context;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
 
 import com.liskovsoft.googlecommon.common.locale.LocaleManager;
 import com.liskovsoft.youtubeapi.web.CookieStore;
 import com.liskovsoft.youtubeapi.web.WebSession;
+import com.liskovsoft.smartyoutubetv2.tv.BuildConfig;
 import com.newtube.mobile.ui.signin.WebSignInState;
 
 import org.json.JSONArray;
@@ -66,21 +68,35 @@ final class MusicApi {
         boolean round;
         /** A drawable drawn on its own cover when it has no art (MeeTune's Downloads); 0 for none. */
         int icon;
-        /** A song's length ("2:28"); an album track's number (0: none). */
+        /** A song's length ("2:28"); numeric length in ms (0 when unavailable); track number (0: none). */
         String duration;
+        long durationMs;
         int number;
         /** A page head's artist line, its "Album • 2026 • 17 songs • 37 minutes", and what saves it. */
         String artist;
         String meta;
         String saveId;
         boolean saved;
-        /** The album and the first artist its line links to: the song menu's Open album and Open artist. */
+        boolean subscribed;
+        /** The album and artist links (primary artistId kept for compatibility; artistIds holds all linked artists). */
         String album;
         String albumId;
         String artistId;
+        final List<String> artistIds = new ArrayList<>();
+        final List<String> artistNames = new ArrayList<>();
+        /** YouTube Music type e.g. MUSIC_VIDEO_TYPE_ATV, MUSIC_VIDEO_TYPE_OMV, MUSIC_VIDEO_TYPE_UGC. */
+        String musicVideoType;
+        /** Browse page type e.g. MUSIC_PAGE_TYPE_ALBUM, MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE. */
+        String pageType;
         /** A download still coming (MeeTune's Downloads): how far, 0..100, and how fast; -1 for none. */
         int downloadPercent = -1;
         String downloadSpeed;
+        /** Transient GMIE attribution metadata for genuinely presented recommendations. */
+        @Nullable String gmieRecId;
+        @Nullable String gmieRecSource;
+        @Nullable String gmieShelfTitle;
+        int gmieRank;
+        double gmieScore;
 
         boolean playable() {
             return videoId != null;
@@ -98,6 +114,8 @@ final class MusicApi {
         boolean top;
         /** Home's "Listen again" (its header carries the listener's name above the title). */
         boolean dial;
+        /** Explicit song-based Hero Music Carousel shelf (placed directly under mood chips). */
+        boolean hero;
 
         boolean allSongs() {
             for (Item item : items) {
@@ -118,8 +136,20 @@ final class MusicApi {
     }
 
     /** Pages fetched in the last few minutes (albums, artists, playlists, Explore), opened again at once. */
-    private static final java.util.Map<String, Object[]> PAGES = new java.util.concurrent.ConcurrentHashMap<>();
+    static final java.util.Map<String, Object[]> PAGES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final long PAGE_TTL_MS = 10 * 60_000;
+
+    /** Releases cached browse JSON responses under memory pressure. */
+    public static void trimMemory() {
+        PAGES.clear();
+    }
+
+    /** Clears any cached browse responses for {@code browseId} across params and accounts. */
+    static void invalidatePage(@Nullable String browseId) {
+        if (browseId == null || browseId.isEmpty()) return;
+        String prefix = browseId + "|";
+        PAGES.keySet().removeIf(k -> k.startsWith(prefix));
+    }
 
     /** The account's own pages change with every like or save: never from memory. */
     private static boolean keep(String browseId) {
@@ -130,7 +160,7 @@ final class MusicApi {
     static List<Shelf> browse(Context context, String browseId, @Nullable String params) throws Exception {
         JSONObject body = new JSONObject().put("browseId", browseId);
         if (params != null) body.put("params", params);
-        String key = browseId + "|" + params + "|" + signedIn(context);
+        String key = browseId + "|" + params + "|" + MeeTune.account(context);
         Object[] kept = keep(browseId) ? PAGES.get(key) : null;
         JSONObject response;
         if (kept != null && System.currentTimeMillis() - (Long) kept[0] < PAGE_TTL_MS) {
@@ -185,6 +215,10 @@ final class MusicApi {
 
     /** Home's first page ({@code token} null; {@code params}: a chip's filter), or the page after {@code token}. */
     static HomePage home(Context context, @Nullable String params, @Nullable String token) throws Exception {
+        return home(context, params, token, params != null);
+    }
+
+    static HomePage home(Context context, @Nullable String params, @Nullable String token, boolean moodMode) throws Exception {
         JSONObject response;
         if (token == null) {
             JSONObject body = new JSONObject().put("browseId", "FEmusic_home");
@@ -209,6 +243,15 @@ final class MusicApi {
             item.title = text(chip != null ? chip.opt("text") : null);
             item.params = browse != null ? browse.optString("params", null) : null;
             if (item.title != null && item.params != null) page.chips.add(item);
+        }
+        if (!moodMode) {
+            filterMusicOnlyShelves(page.shelves, true);
+        } else {
+            stripDisallowedPlaylistsOnly(page.shelves);
+        }
+        if (BuildConfig.DEBUG) {
+            Log.d("MeeTune_Mood", "home mood=" + moodMode + " token=" + (token != null)
+                    + " shelves=" + page.shelves.size() + " next=" + (page.next != null));
         }
         return page;
     }
@@ -240,6 +283,7 @@ final class MusicApi {
         JSONObject body = new JSONObject().put("query", query);
         if (filter != null) body.put("params", filter);
         walk(post(context, "search", body).opt("contents"), shelves);
+        filterMusicOnlyShelves(shelves, true);
         return shelves;
     }
 
@@ -249,7 +293,7 @@ final class MusicApi {
         final Shelf songs = new Shelf();
     }
 
-    /** With nothing typed, a signed-in account's recent searches. */
+    /** Live autocomplete query suggestions & music items; remote account history rows are stripped. */
     static Suggestions suggestions(Context context, String input) throws Exception {
         Suggestions out = new Suggestions();
         JSONArray sections = post(context, "music/get_search_suggestions", new JSONObject().put("input", input))
@@ -258,31 +302,129 @@ final class MusicApi {
             Object rows = path(sections.optJSONObject(i), "searchSuggestionsSectionRenderer", "contents");
             for (int j = 0; rows instanceof JSONArray && j < ((JSONArray) rows).length(); j++) {
                 JSONObject wrapper = ((JSONArray) rows).optJSONObject(j);
-                JSONObject row = first(wrapper, "searchSuggestionRenderer", "historySuggestionRenderer");
+                if (wrapper != null && wrapper.has("historySuggestionRenderer")) continue;
+                JSONObject row = wrapper != null ? wrapper.optJSONObject("searchSuggestionRenderer") : null;
                 String text = row != null ? text(row.opt("suggestion")) : null;
                 if (text != null && !text.isEmpty()) out.words.add(text);
                 Item item = row == null ? item(wrapper) : null;
-                if (item != null) out.songs.items.add(item);
+                if (item != null && !isNonMusicItem(item)) out.songs.items.add(item);
             }
         }
         return out;
     }
 
+    static boolean isDisallowedPlaylistOrBrowseId(@Nullable String id) {
+        if (id == null) return false;
+        String u = id.trim().toUpperCase(Locale.ROOT);
+        return "WL".equals(u) || "VLWL".equals(u) || "LL".equals(u) || "VLLL".equals(u)
+                || u.contains("PODCAST") || u.startsWith("MPSP");
+    }
+
+    static boolean isWatchLaterOrLikedVideos(@Nullable Item item) {
+        if (item == null) return false;
+        if (isDisallowedPlaylistOrBrowseId(item.browseId)
+                || isDisallowedPlaylistOrBrowseId(item.playlistId)
+                || isDisallowedPlaylistOrBrowseId(item.saveId)) {
+            return true;
+        }
+        String t = item.title != null ? item.title.trim().toLowerCase(Locale.ROOT) : "";
+        return "watch later".equals(t) || "liked videos".equals(t);
+    }
+
+    static boolean isNonMusicItem(@Nullable Item item) {
+        if (item == null) return true;
+        if (isWatchLaterOrLikedVideos(item)) return true;
+        if (item.pageType != null && (item.pageType.contains("PODCAST") || item.pageType.contains("NON_MUSIC"))) {
+            return true;
+        }
+        if (item.musicVideoType != null) {
+            if ("MUSIC_VIDEO_TYPE_UGC".equals(item.musicVideoType)
+                    || "MUSIC_VIDEO_TYPE_PODCAST_EPISODE".equals(item.musicVideoType)) {
+                return true;
+            }
+            if ("MUSIC_VIDEO_TYPE_ATV".equals(item.musicVideoType)
+                    || "MUSIC_VIDEO_TYPE_OMV".equals(item.musicVideoType)
+                    || "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK".equals(item.musicVideoType)) {
+                return false;
+            }
+        }
+        if (item.playable() && item.subtitle != null) {
+            String sub = item.subtitle.trim().toLowerCase(Locale.ROOT);
+            if ("video".equals(sub) || sub.startsWith("video •")
+                    || sub.startsWith("episode •") || sub.startsWith("podcast •")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isDisallowedShelf(@Nullable Shelf shelf, boolean stripVideosShelf) {
+        if (shelf == null) return true;
+        if (isDisallowedPlaylistOrBrowseId(shelf.moreBrowseId)) return true;
+        String t = shelf.title != null ? shelf.title.trim().toLowerCase(Locale.ROOT) : "";
+        if ("watch later".equals(t) || "liked videos".equals(t)
+                || "podcasts".equals(t) || "episodes".equals(t)) {
+            return true;
+        }
+        return stripVideosShelf && "videos".equals(t);
+    }
+
+    static void filterMusicOnlyShelves(@Nullable List<Shelf> shelves, boolean stripVideosShelf) {
+        if (shelves == null) return;
+        for (Iterator<Shelf> it = shelves.iterator(); it.hasNext(); ) {
+            Shelf shelf = it.next();
+            if (isDisallowedShelf(shelf, stripVideosShelf)) {
+                it.remove();
+                continue;
+            }
+            for (Iterator<Item> itemIt = shelf.items.iterator(); itemIt.hasNext(); ) {
+                if (isNonMusicItem(itemIt.next())) {
+                    itemIt.remove();
+                }
+            }
+            if (shelf.items.isEmpty()) {
+                it.remove();
+            }
+        }
+    }
+
+    private static void stripDisallowedPlaylistsOnly(@Nullable List<Shelf> shelves) {
+        if (shelves == null) return;
+        for (Iterator<Shelf> it = shelves.iterator(); it.hasNext(); ) {
+            Shelf shelf = it.next();
+            for (Iterator<Item> itemIt = shelf.items.iterator(); itemIt.hasNext(); ) {
+                if (isWatchLaterOrLikedVideos(itemIt.next())) {
+                    itemIt.remove();
+                }
+            }
+            if (shelf.items.isEmpty()) {
+                it.remove();
+            }
+        }
+    }
+
+    static boolean hasWebSession(Context context) {
+        return WebSignInState.isSignedIn(context) && WebSession.getCookieStore() != null;
+    }
+
     static boolean signedIn(Context context) {
-        return MeeTune.signedIn(context) && WebSession.getCookieStore() != null;
+        return MeeTune.signedIn(context);
     }
 
     /** Saves a playlist or album to the library (a like), or takes it out. */
     static boolean save(Context context, String playlistId, boolean save) throws Exception {
         post(context, save ? "like/like" : "like/removelike",
                 new JSONObject().put("target", new JSONObject().put("playlistId", playlistId)));
+        invalidatePage(playlistId);
+        if (!playlistId.startsWith("VL")) invalidatePage("VL" + playlistId);
         return save;
     }
 
     /** Deletes a playlist the account made. Someone else's playlist is refused (an HTTP error throws). */
     static void deletePlaylist(Context context, String playlistId) throws Exception {
         post(context, "playlist/delete", new JSONObject().put("playlistId", playlistId));
-        PAGES.remove("VL" + playlistId);
+        invalidatePage("VL" + playlistId);
+        invalidatePage(playlistId);
     }
 
     /** Renames a playlist the account made; throws when YouTube Music refuses it. */
@@ -292,7 +434,8 @@ final class MusicApi {
                         .put("action", "ACTION_SET_PLAYLIST_NAME").put("playlistName", name))));
         String status = result.optString("status", "STATUS_SUCCEEDED");
         if (!"STATUS_SUCCEEDED".equals(status)) throw new IOException("YouTube Music: " + status);
-        PAGES.remove("VL" + playlistId);
+        invalidatePage("VL" + playlistId);
+        invalidatePage(playlistId);
     }
 
     /**
@@ -312,6 +455,13 @@ final class MusicApi {
             item.subtitle = text(renderer.opt("longBylineText"));
             item.art = thumb(renderer);
             item.playlistId = playlistId;
+            item.duration = text(renderer.opt("lengthText"));
+            item.durationMs = parseDurationMs(item.duration != null ? item.duration : lastTime(item.subtitle));
+            Object mvt = path(renderer, "navigationEndpoint", "watchEndpoint",
+                    "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType");
+            if (mvt instanceof String) {
+                item.musicVideoType = (String) mvt;
+            }
             links(item, renderer.opt("longBylineText"));
             if (item.artistId != null) item.artist = artists(renderer.opt("longBylineText"));
             if (item.videoId != null && item.title != null) out.add(item);
@@ -395,6 +545,23 @@ final class MusicApi {
         if (subtitle == null) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+(:\\d{2}){1,2})\\s*$").matcher(subtitle);
         return m.find() ? m.group(1) : null;
+    }
+
+    static long parseDurationMs(@Nullable String text) {
+        if (text == null || text.trim().isEmpty()) return 0L;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+):(\\d{2})(?::(\\d{2}))?$").matcher(text.trim());
+        if (!m.find()) return 0L;
+        try {
+            long first = Long.parseLong(m.group(1));
+            long second = Long.parseLong(m.group(2));
+            String third = m.group(3);
+            if (third != null) {
+                return ((first * 3600L) + (second * 60L) + Long.parseLong(third)) * 1000L;
+            }
+            return ((first * 60L) + second) * 1000L;
+        } catch (NumberFormatException ignored) {
+            return 0L;
+        }
     }
 
     private static boolean official(JSONObject renderer) {
@@ -543,7 +710,7 @@ final class MusicApi {
 
     /** {@code request} sent as the signed-in account (its cookies and SAPISIDHASH), or as no one. */
     private static JSONObject signed(Context context, Request.Builder request) throws IOException {
-        CookieStore store = signedIn(context) ? WebSession.getCookieStore() : null;
+        CookieStore store = hasWebSession(context) ? WebSession.getCookieStore() : null;
         if (store == null) {
             return execute(request.build(), null);
         }
@@ -684,6 +851,11 @@ final class MusicApi {
             item.art = thumb(obj(r, "thumbnailRenderer", "musicThumbnailRenderer"));
             links(item, r.opt("subtitle"));
             endpoint(item, r.optJSONObject("navigationEndpoint"));
+            if (item.videoId == null && item.browseId == null) {
+                endpoint(item, obj(r, "thumbnailOverlay", "musicItemThumbnailOverlayRenderer",
+                        "content", "musicPlayButtonRenderer", "playNavigationEndpoint"));
+            }
+            item.durationMs = parseDurationMs(lastTime(item.subtitle));
         } else if ((r = wrapper.optJSONObject("musicResponsiveListItemRenderer")) != null) {
             JSONArray columns = r.optJSONArray("flexColumns");
             StringBuilder subtitle = new StringBuilder();
@@ -705,6 +877,7 @@ final class MusicApi {
             if (fixed != null && fixed.length() > 0) {
                 item.duration = text(path(fixed.optJSONObject(0), "musicResponsiveListItemFixedColumnRenderer", "text"));
             }
+            item.durationMs = parseDurationMs(item.duration != null ? item.duration : lastTime(item.subtitle));
             item.art = thumb(obj(r, "thumbnail", "musicThumbnailRenderer"));
             item.explicit = explicit(r.optJSONArray("badges"));
             JSONObject data = r.optJSONObject("playlistItemData");
@@ -724,7 +897,10 @@ final class MusicApi {
             item.title = text(r.opt("title"));
             item.subtitle = text(r.opt("subtitle"));
             item.art = thumb(obj(r, "thumbnail", "musicThumbnailRenderer"));
+            links(item, r.opt("subtitle"));
+            if (item.artist == null) item.artist = artists(r.opt("subtitle"));
             endpoint(item, r.optJSONObject("onTap"));
+            item.durationMs = parseDurationMs(lastTime(item.subtitle));
             if (item.videoId == null) item.kind = CARD;
         } else {
             return null;
@@ -746,8 +922,13 @@ final class MusicApi {
             if (page.contains("ALBUM") && item.albumId == null) {
                 item.albumId = id;
                 item.album = run.optString("text");
-            } else if ((page.contains("ARTIST") || page.contains("USER_CHANNEL")) && item.artistId == null) {
-                item.artistId = id;
+            } else if (page.contains("ARTIST") || page.contains("USER_CHANNEL")) {
+                if (item.artistId == null) item.artistId = id;
+                if (id != null && !item.artistIds.contains(id)) {
+                    item.artistIds.add(id);
+                    String name = run.optString("text", "").trim();
+                    if (!name.isEmpty()) item.artistNames.add(name);
+                }
             }
         }
     }
@@ -786,6 +967,20 @@ final class MusicApi {
         if (watch != null && item.videoId == null && item.browseId == null) {
             item.videoId = watch.optString("videoId", null);
             item.playlistId = watch.optString("playlistId", null);
+            Object mvt = path(watch, "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType");
+            if (mvt instanceof String) {
+                item.musicVideoType = (String) mvt;
+            }
+            return;
+        }
+        JSONObject watchPlaylist = endpoint.optJSONObject("watchPlaylistEndpoint");
+        if (watchPlaylist != null && item.browseId == null && item.videoId == null) {
+            String plId = watchPlaylist.optString("playlistId", null);
+            if (plId != null && !plId.trim().isEmpty()) {
+                item.playlistId = plId;
+                item.params = watchPlaylist.optString("params", null);
+                item.browseId = plId.startsWith("VL") ? plId : "VL" + plId;
+            }
             return;
         }
         JSONObject browse = endpoint.optJSONObject("browseEndpoint");
@@ -794,6 +989,9 @@ final class MusicApi {
             item.params = browse.optString("params", null);
             String page = String.valueOf(path(browse, "browseEndpointContextSupportedConfigs",
                     "browseEndpointContextMusicConfig", "pageType"));
+            if (!"null".equals(page)) {
+                item.pageType = page;
+            }
             item.round = page.contains("ARTIST") || page.contains("USER_CHANNEL");
         }
     }
@@ -818,6 +1016,7 @@ final class MusicApi {
         String sub2 = text(found.opt("subtitle"));
         item.subtitle = sub != null && sub2 != null ? sub + " • " + sub2 : sub != null ? sub : sub2;
         item.artist = sub;
+        links(item, found.opt("straplineTextOne"));
         String sub3 = text(found.opt("secondSubtitle"));
         item.meta = sub2 != null && sub3 != null ? sub2 + " • " + sub3 : sub2 != null ? sub2 : sub3;
         // Its save (like) button: what it saves and whether it already is.

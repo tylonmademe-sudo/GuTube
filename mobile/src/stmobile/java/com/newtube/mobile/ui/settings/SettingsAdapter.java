@@ -17,11 +17,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Renders a page's {@link SettingsRow}s. Clicks go back to the page, which applies them. */
-final class SettingsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+public final class SettingsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** Re-read the values (summaries, switch states) without rebuilding the views. */
     static final Object PAYLOAD_VALUES = new Object();
 
-    interface Listener {
+    public interface Listener {
         void onRowClicked(@NonNull SettingsRow row);
     }
 

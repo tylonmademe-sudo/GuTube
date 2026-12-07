@@ -67,6 +67,7 @@ public class Media3PlayerController implements Player.Listener {
     private final Context mContext;
     private final Media3SourceFactory mMediaSourceFactory;
     private final PlayerEventListener mEventListener;
+    private final com.newtube.mobile.gmie.PlaybackSessionTracker mGmieTracker;
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     /** Open generation: bumped on every open/reset/release so a stale off-main build never prepares. */
     private final SourceBuildGeneration mOpenGeneration = new SourceBuildGeneration();
@@ -253,6 +254,18 @@ public class Media3PlayerController implements Player.Listener {
         mContext = context.getApplicationContext();
         mMediaSourceFactory = new Media3SourceFactory(context);
         mEventListener = eventListener;
+        mGmieTracker = new com.newtube.mobile.gmie.PlaybackSessionTracker(
+                mContext, com.newtube.mobile.gmie.PlaybackSessionTracker.ORIGIN_PHONE);
+        mGmieTracker.setPositionProvider(() -> {
+            if (mPlayer == null) {
+                return null;
+            }
+            return new com.newtube.mobile.gmie.PlaybackSessionTracker.PlayerSample(
+                    getVideoId(),
+                    mPlayer.isPlaying(),
+                    getPositionMs(),
+                    getDurationMs());
+        });
         // NEWTUBE(viewport): the small-window cap is process-wide so it survives an engine restart
         // (release + fresh selector) while pinned. A NEW playback screen starts full size: a cap
         // left by a previous instance (PiP dismissed, mini card closed) must not carry over.
@@ -1065,6 +1078,12 @@ public class Media3PlayerController implements Player.Listener {
     }
 
     public void release() {
+        release(true);
+    }
+
+    public void release(boolean finishing) {
+        mGmieTracker.setPositionProvider(null);
+        mGmieTracker.onPlayerReleased(finishing);
         disarmRepoint();
         // Also prevents a running prebuild from repopulating the stash after this cleanup.
         mOpenGeneration.invalidate(this::clearStashedSource);
@@ -1157,6 +1176,40 @@ public class Media3PlayerController implements Player.Listener {
 
     public void setVideo(Video video) {
         mVideo = new WeakReference<>(video);
+        boolean isMusic = com.newtube.mobile.ui.meetune.MeeTune.isMusic(video);
+        long posMs = getPositionMs();
+        long durMs = getDurationMs();
+        mGmieTracker.onTrackBound(
+                com.newtube.mobile.ui.meetune.MeeTune.trackSnapshot(video),
+                isMusic,
+                com.newtube.mobile.gmie.GmieModels.Source.UNKNOWN,
+                posMs,
+                durMs);
+        if (mPlayer != null && mPlayer.isPlaying()) {
+            mGmieTracker.onIsPlayingChanged(true, posMs, durMs);
+        }
+    }
+
+    public void markGmiePendingSkip(@androidx.annotation.NonNull String direction) {
+        mGmieTracker.markPendingSkip(direction, getPositionMs(), getDurationMs());
+    }
+
+    public void notifyGmieUserSkip(@androidx.annotation.NonNull String direction) {
+        markGmiePendingSkip(direction);
+    }
+
+    public void notifyGmieCrossfadeEnd() {
+        long outgoingPosMs = getPositionMs();
+        long durMs = getDurationMs();
+        mGmieTracker.onCrossfadeEnded(outgoingPosMs, durMs);
+    }
+
+    public void notifyGmieManualReplay() {
+        mGmieTracker.onManualReplayAfterEnd(getDurationMs());
+    }
+
+    public void notifyGmieMetadataEnriched(@androidx.annotation.NonNull com.newtube.mobile.gmie.GmieModels.TrackSnapshot enriched) {
+        mGmieTracker.onMetadataEnriched(enriched);
     }
 
     public Video getVideo() {
@@ -1536,6 +1589,7 @@ public class Media3PlayerController implements Player.Listener {
             // Never snap back once playable (e.g. audio-only playback whose video came back later).
             NetPath.log(NetPath.context() + " resume-seek expired reason=ready");
         }
+        mGmieTracker.onPlaybackStateChanged(playbackState, getPlayWhenReady(), getPositionMs(), getDurationMs());
         dispatchStateChange(getPlayWhenReady(), playbackState);
     }
 
@@ -1549,6 +1603,7 @@ public class Media3PlayerController implements Player.Listener {
     @Override
     public void onIsPlayingChanged(boolean isPlaying) {
         com.newtube.mobile.ui.common.UsageStats.playing(isPlaying); // GUTUBE(stats): watch time
+        mGmieTracker.onIsPlayingChanged(isPlaying, getPositionMs(), getDurationMs());
     }
 
     @Override
@@ -1605,6 +1660,11 @@ public class Media3PlayerController implements Player.Listener {
 
     @Override
     public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, int reason) {
+        mGmieTracker.onPositionDiscontinuity(
+                reason,
+                oldPosition != null ? oldPosition.positionMs : -1L,
+                newPosition != null ? newPosition.positionMs : -1L,
+                getDurationMs());
         if (reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT && newPosition != null) {
             reportResumeSnap(newPosition.positionMs, /* adjusted= */ true);
         }

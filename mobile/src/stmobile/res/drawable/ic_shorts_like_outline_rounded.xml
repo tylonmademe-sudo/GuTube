@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols Rounded "favorite" (opsz=24, wght=300, FILL=0, GRAD=-25) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11.38,19.41 Q11.08,19.3 10.85,19.07 L9.53,17.87 Q6.83,15.42 4.76,13.1 T2.7,8.17 Q2.7,6.1 4.1,4.71 T7.56,3.31 q1.17,0 2.34,0.55 T12,5.7 Q12.95,4.42 14.11,3.87 T16.44,3.31 q2.07,0 3.46,1.39 t1.4,3.46 q0,2.64 -2.1,4.99 t-4.73,4.72 l-1.32,1.2 Q12.91,19.3 12.6,19.41 t-0.61,0.11 T11.38,19.41 Z M11.33,7.16 Q10.58,5.91 9.65,5.31 T7.56,4.71 q-1.48,0 -2.47,0.98 T4.1,8.17 q0,1.19 0.77,2.49 t1.92,2.59 t2.5,2.51 t2.51,2.28 q0.09,0.08 0.2,0.08 t0.2,-0.08 q1.17,-1.05 2.51,-2.28 t2.5,-2.51 t1.92,-2.59 T19.9,8.17 q0,-1.49 -0.99,-2.47 T16.44,4.71 q-1.16,0 -2.1,0.6 T12.66,7.16 q-0.12,0.19 -0.3,0.28 T12,7.53 T11.62,7.44 T11.33,7.16 Z M12,11.42 Z" />
+</vector>

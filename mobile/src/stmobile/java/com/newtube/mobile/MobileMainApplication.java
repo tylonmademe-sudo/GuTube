@@ -186,6 +186,8 @@ public class MobileMainApplication extends MainApplication {
         com.newtube.mobile.ui.signin.WebSignInState.restore(this);
         com.liskovsoft.youtubeapi.web.WebSession.setOnRejected(() ->
                 com.newtube.mobile.ui.signin.WebSignInState.clear(this));
+        com.newtube.mobile.ui.signin.UniversalSessionManager.instance(this).init();
+        com.newtube.mobile.ui.meetune.MeeTune.init(this);
         // The shell-protected benchmark fixture uses only bundled media. Suppress speculative
         // server warmups for that offline run; production builds never enable this path.
         boolean offlineBenchmark = (com.liskovsoft.smartyoutubetv2.tv.BuildConfig.BENCHMARK
@@ -797,11 +799,14 @@ public class MobileMainApplication extends MainApplication {
                 });
         // GUTUBE: Create notification channels early
         com.newtube.mobile.notify.NotificationHelper.createNotificationChannels(this);
-        // GUTUBE: Schedule channel notifications and app update checks
-        com.newtube.mobile.notify.ChannelNotificationWorker.schedule(this);
-        com.newtube.mobile.update.UpdateNotificationWorker.schedule(this);
-        com.newtube.mobile.update.UpdateNotifyWorker.schedule(this);
-        com.newtube.mobile.notify.NewUploadsWorker.schedule(this);
+        // GUTUBE: Schedule channel notifications and app update checks off the synchronous cold-start path
+        com.newtube.mobile.gmie.GmieEngine.initAsync(this);
+        java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "gutube-worker-init")).execute(() -> {
+            com.newtube.mobile.notify.ChannelNotificationWorker.schedule(this);
+            com.newtube.mobile.update.UpdateNotificationWorker.schedule(this);
+            com.newtube.mobile.update.UpdateNotifyWorker.schedule(this);
+            com.newtube.mobile.notify.NewUploadsWorker.schedule(this);
+        });
 
         // FEED FIRST-PAINT (mobile-only, round 2): Home's eager row-pad continuations exist to
         // fill short TV shelf rows to MIN_ROW_GROUP_SIZE=5; the phone flattens every row into one
@@ -1172,8 +1177,13 @@ public class MobileMainApplication extends MainApplication {
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             if (level != TRIM_MEMORY_UI_HIDDEN) {
                 SessionWarmup.onMemoryPressure();
+                com.newtube.mobile.ui.common.FeedCache.trimMemory(level);
+                com.newtube.mobile.ui.meetune.MeeTune.trimMemory();
             }
             VideoInfoService.releaseSigRuntime();
+        }
+        if (level >= TRIM_MEMORY_RUNNING_MODERATE || level == TRIM_MEMORY_UI_HIDDEN) {
+            com.bumptech.glide.Glide.get(this).trimMemory(level);
         }
     }
 
@@ -1183,6 +1193,9 @@ public class MobileMainApplication extends MainApplication {
 
         SessionWarmup.onMemoryPressure();
         VideoInfoService.releaseSigRuntime();
+        com.newtube.mobile.ui.common.FeedCache.trimMemory(TRIM_MEMORY_COMPLETE);
+        com.newtube.mobile.ui.meetune.MeeTune.trimMemory();
+        com.bumptech.glide.Glide.get(this).clearMemory();
     }
 
     /**

@@ -12,6 +12,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
@@ -42,36 +44,67 @@ final class MeeTuneMiniPill {
     private final ImageView mArt;
     private final TextView mTitle;
     private final TextView mArtist;
+    @Nullable
+    private final ImageView mPlay;
     private final KaraokeChip mKaraoke;
-    private final View mTabIcon;
-    private final View mSearchIcon;
+    private final ImageView mTabIcon;
+    private final ImageView mSearchIcon;
+    private final int mHomeTabId;
+    private final Runnable mHomeAction;
+    private final Runnable mSearchAction;
     private final int mListPad;
     private final int mDp;
     @Nullable
+    private String mBoundVideoId;
+    @Nullable
     private String mArtUrl;
+    @Nullable
+    private android.graphics.Bitmap mBoundBitmap;
+    @Nullable
+    private Boolean mShownPlaying;
     private float mFold; // 0 bar open, 1 folded
     private float mFoldTo;
     @Nullable
     private ValueAnimator mFolding;
     private int mScrolled;
     private boolean mFlight; // the music player is minimizing onto the pill
+    @Nullable
+    private ExoPlayer mObservedPlayer;
+    private final Player.Listener mPlayerListener = new Player.Listener() {
+        @Override
+        public void onEvents(Player player, Player.Events events) {
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    Player.EVENT_TIMELINE_CHANGED)) {
+                refresh();
+            }
+        }
+    };
+    private final Runnable mSessionListener = this::refresh;
 
-    MeeTuneMiniPill(Activity activity, View navGlass, BottomNavigationView nav, RecyclerView list, Runnable search) {
+    MeeTuneMiniPill(Activity activity, View navGlass, BottomNavigationView nav, RecyclerView list,
+            int homeTabId, Runnable home, Runnable search) {
         mActivity = activity;
         mNavGlass = navGlass;
         mNav = nav;
         mList = list;
+        mHomeTabId = homeTabId;
+        mHomeAction = home;
+        mSearchAction = search;
         mPill = activity.findViewById(R.id.meetune_mini);
         mTab = activity.findViewById(R.id.meetune_mini_tab);
         mSearch = activity.findViewById(R.id.meetune_mini_search);
         mArt = activity.findViewById(R.id.meetune_mini_art);
         mTitle = activity.findViewById(R.id.meetune_mini_title);
         mArtist = activity.findViewById(R.id.meetune_mini_artist);
+        mPlay = activity.findViewById(R.id.meetune_mini_play);
         mKaraoke = activity.findViewById(R.id.meetune_mini_karaoke);
         mTabIcon = activity.findViewById(R.id.meetune_mini_tab_icon);
         mSearchIcon = activity.findViewById(R.id.meetune_mini_search_icon);
         mListPad = list.getPaddingBottom();
         mDp = MeeTuneAdapter.dp(activity, 1);
+        MeeTuneFonts.applyTree(mPill, R.id.meetune_mini_title);
         mKaraoke.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (mFoldTo > 0f && !chipFitsFolded()) fold(false);
         });
@@ -83,23 +116,101 @@ final class MeeTuneMiniPill {
         });
         mArt.setClipToOutline(true);
 
-        mPill.setOnClickListener(v -> {
-            if (!MiniPlayerBridge.isActive()) return;
-            Haptics.click(v);
-            Motion.nudge(v);
-            MiniPlayerBridge.setMiniBounds(null); // the music player fades in, it doesn't grow from the pill
-            MiniPlayerBridge.expand(mActivity);
+        if (mPlay != null) {
+            mPlay.setOnClickListener(v -> {
+                ExoPlayer player = MiniPlayerBridge.getLivePlayer();
+                if (player == null) return;
+                Haptics.click(v);
+                boolean resume = !player.getPlayWhenReady();
+                if (resume) {
+                    com.newtube.mobile.ui.browse.HomePreview.muteActivePreview();
+                }
+                player.setPlayWhenReady(resume);
+                syncPlayIcon(resume);
+            });
+        }
+        mPill.setOnClickListener(v -> openFullPlayer());
+        final int touchSlop = android.view.ViewConfiguration.get(activity).getScaledTouchSlop();
+        mPill.setOnTouchListener(new View.OnTouchListener() {
+            private float mDownX;
+            private float mDownY;
+            private boolean mDragging;
+
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        mFlight = false;
+                        mPill.animate().cancel();
+                        mDownX = event.getRawX();
+                        mDownY = event.getRawY();
+                        mDragging = false;
+                        v.setPressed(true);
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        float dx = event.getRawX() - mDownX;
+                        float dy = event.getRawY() - mDownY;
+                        if (!mDragging && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
+                            mDragging = true;
+                            v.setPressed(false);
+                            if (v.getParent() != null) {
+                                v.getParent().requestDisallowInterceptTouchEvent(true);
+                            }
+                        }
+                        if (mDragging) {
+                            mPill.setTranslationX(dx * 0.65f);
+                        }
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                        v.setPressed(false);
+                        if (v.getParent() != null) {
+                            v.getParent().requestDisallowInterceptTouchEvent(false);
+                        }
+                        if (mDragging) {
+                            float dxUp = event.getRawX() - mDownX;
+                            mPill.animate().translationX(0f).setDuration(180)
+                                    .setInterpolator(Motion.EMPHASIZED_DECELERATE).start();
+                            if (Math.abs(dxUp) >= Math.max(touchSlop * 2f, v.getWidth() * 0.18f)) {
+                                Haptics.click(v);
+                                if (dxUp < 0f) {
+                                    MiniPlayerBridge.next();
+                                } else {
+                                    MiniPlayerBridge.previous();
+                                }
+                            }
+                        } else {
+                            v.performClick();
+                        }
+                        mDragging = false;
+                        return true;
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        v.setPressed(false);
+                        if (v.getParent() != null) {
+                            v.getParent().requestDisallowInterceptTouchEvent(false);
+                        }
+                        if (mDragging) {
+                            mPill.animate().translationX(0f).setDuration(180)
+                                    .setInterpolator(Motion.EMPHASIZED_DECELERATE).start();
+                        }
+                        mDragging = false;
+                        return true;
+                    default:
+                        return false;
+                }
+            }
         });
         mTab.setOnClickListener(v -> {
             Haptics.click(v);
             Motion.pop(v);
+            boolean onHome = mNav.getSelectedItemId() == mHomeTabId;
             fold(false);
+            if (!onHome) mHomeAction.run();
         });
         mSearch.setOnClickListener(v -> {
             Haptics.click(v);
             Motion.pop(v);
             fold(false);
-            search.run();
+            mSearchAction.run();
         });
         navGlass.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(this::place));
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -121,8 +232,41 @@ final class MeeTuneMiniPill {
         return refresh();
     }
 
+    void startListening() {
+        MeeTune.addSessionListener(mSessionListener);
+        bindPlayerListener(MiniPlayerBridge.getLivePlayer());
+    }
+
+    void stopListening() {
+        MeeTune.removeSessionListener(mSessionListener);
+        bindPlayerListener(null);
+    }
+
     void release() {
+        stopListening();
+        if (mFolding != null) {
+            mFolding.cancel();
+            mFolding = null;
+        }
+        mPill.animate().cancel();
         MeeTune.setPill(null, null, null, null);
+    }
+
+    private final int[] mAtTmp = new int[2];
+    private final int[] mNavAtTmp = new int[2];
+    private final android.graphics.Rect mPillCoverRect = new android.graphics.Rect();
+    private final android.graphics.Rect mPillTextRect = new android.graphics.Rect();
+    private final android.graphics.Rect mPillBoundsRect = new android.graphics.Rect();
+
+    private void bindPlayerListener(@Nullable ExoPlayer player) {
+        if (mObservedPlayer == player) return;
+        if (mObservedPlayer != null) {
+            mObservedPlayer.removeListener(mPlayerListener);
+        }
+        mObservedPlayer = player;
+        if (mObservedPlayer != null) {
+            mObservedPlayer.addListener(mPlayerListener);
+        }
     }
 
     /** A new page: the bar comes back. */
@@ -169,6 +313,7 @@ final class MeeTuneMiniPill {
         if (!mFlight) {
             mFlight = true;
             fill(video);
+            syncPlayIcon(playing);
             if (mPill.getVisibility() != View.VISIBLE) {
                 mPill.setTranslationX(0f);
                 mPill.setVisibility(View.VISIBLE);
@@ -177,8 +322,9 @@ final class MeeTuneMiniPill {
             }
         }
         float shown = Math.max(0f, Math.min(1f, f));
-        float handoff = Math.max(0f, Math.min(1f, (shown - 0.62f) / 0.38f));
-        float scale = 0.94f + 0.06f * handoff;
+        // Solidify the mini-pill early (or immediately on f=1f Back dismiss) so there is zero pop-in flicker.
+        float handoff = !carried || shown >= 0.99f ? 1f : Math.max(0f, Math.min(1f, shown / 0.14f));
+        float scale = !carried ? 1f : (0.94f + 0.06f * handoff);
         float width = mPill.getWidth() > 0 ? mPill.getWidth() : mNavGlass.getWidth();
         float height = mPill.getHeight() > 0 ? mPill.getHeight() : 56 * mDp;
         mPill.setPivotX(width * 0.5f);
@@ -187,8 +333,6 @@ final class MeeTuneMiniPill {
         mPill.setScaleY(scale);
         mPill.setTranslationY(0f);
         mPill.setAlpha(handoff);
-        // The pill's own cover and name fade in over the flight's last fifth as the player's fade out
-        // (MeeTune#handoff): their sizes differ a little (14/12sp against 22/20sp scaled), so a hard swap jumped.
         float own = carried ? MeeTune.handoff(shown) : 1f;
         mArt.setAlpha(own);
         ((View) mTitle.getParent()).setAlpha(own);
@@ -206,21 +350,64 @@ final class MeeTuneMiniPill {
         ((View) mTitle.getParent()).setAlpha(1f);
     }
 
+    private void openFullPlayer() {
+        mFlight = false;
+        mPill.animate().cancel();
+        if (!MiniPlayerBridge.ensureActiveForLiveMusic() && !MeeTune.isMusicSessionActive()) return;
+        Haptics.click(mPill);
+        Motion.nudge(mPill);
+        MiniPlayerBridge.setMiniBounds(null); // the music player fades in, it doesn't grow from the pill
+        MiniPlayerBridge.expand(mActivity);
+    }
+
+    private void syncPlayIcon(boolean playing) {
+        if (mPlay == null) return;
+        mPlay.setVisibility(View.VISIBLE);
+        mPlay.setAlpha(1f);
+        mPlay.setColorFilter(android.graphics.Color.WHITE);
+        if (mShownPlaying == null || mShownPlaying != playing) {
+            mShownPlaying = playing;
+            mPlay.setImageResource(playing ? R.drawable.ic_meetune_pause : R.drawable.ic_meetune_play);
+        }
+    }
+
     private void fill(Video video) {
         mTitle.setText(video.title);
         mArtist.setText(video.author);
-        String art = MeeTune.art(video);
-        if (!Objects.equals(art, mArtUrl)) {
+        android.graphics.Bitmap resolved = MeeTune.getResolvedCover(video.videoId);
+        String art = MeeTune.artHighRes(video);
+        boolean idChanged = !Objects.equals(video.videoId, mBoundVideoId);
+        if (resolved != null && !resolved.isRecycled()) {
+            if (idChanged || mBoundBitmap != resolved) {
+                mBoundVideoId = video.videoId;
+                mArtUrl = art;
+                mBoundBitmap = resolved;
+                Glide.with(mArt).clear(mArt);
+                mArt.setImageBitmap(resolved);
+            }
+        } else if (idChanged || !Objects.equals(art, mArtUrl) || mBoundBitmap != null) {
+            mBoundVideoId = video.videoId;
             mArtUrl = art;
-            Glide.with(mArt).load(art).into(mArt);
+            mBoundBitmap = null;
+            Glide.with(mArt).clear(mArt);
+            if (video.videoId != null) {
+                String fallback = "https://i.ytimg.com/vi/" + video.videoId + "/hqdefault.jpg";
+                Glide.with(mArt).load(art).error(Glide.with(mArt).load(fallback)).into(mArt);
+            } else {
+                Glide.with(mArt).load(art).into(mArt);
+            }
         }
     }
 
     private boolean refresh() {
         if (mFlight) return true; // the player is landing here: fly() keeps the pill up
-        Video video = MiniPlayerBridge.getVideo();
-        boolean music = video != null && MeeTune.isMusic(video) && MeeTune.musicPlayer(mActivity);
+        ExoPlayer player = MiniPlayerBridge.getLivePlayer();
+        Video video = MiniPlayerBridge.getLiveVideo();
+        boolean music = video != null && player != null && !MiniPlayerBridge.isClosing()
+                && (MeeTune.isMusicSessionActive() || MeeTune.isMusic(video))
+                && MeeTune.musicPlayer(mActivity);
         if (!music) {
+            bindPlayerListener(null);
             if (mPill.getVisibility() == View.VISIBLE) {
                 fold(false);
                 mPill.setVisibility(View.GONE);
@@ -228,10 +415,23 @@ final class MeeTuneMiniPill {
             }
             return false;
         }
+        MiniPlayerBridge.ensureActiveForLiveMusic();
+        bindPlayerListener(player);
+        if (!MeeTune.isMusic(video)) {
+            MeeTune.registerSessionTrack(mActivity, video);
+        }
         fill(video);
+        syncPlayIcon(player.getPlayWhenReady());
         MeeTune.remember(mActivity, video); // History, even when the song changed with the player minimized
+        mPill.animate().cancel();
+        mPill.setAlpha(1f);
+        mPill.setScaleX(1f);
+        mPill.setScaleY(1f);
+        mPill.setTranslationX(0f);
+        mPill.setTranslationY(0f);
+        mArt.setAlpha(1f);
+        ((View) mTitle.getParent()).setAlpha(1f);
         if (mPill.getVisibility() != View.VISIBLE) {
-            mPill.setTranslationX(0f);
             mPill.setVisibility(View.VISIBLE); // no fade: the player's cover has just landed right here
             place();
             padList();
@@ -257,10 +457,10 @@ final class MeeTuneMiniPill {
         mFoldTo = to;
         mScrolled = 0;
         if (fold) {
-            MenuItem open = mNav.getMenu().findItem(mNav.getSelectedItemId());
-            ((ImageView) mActivity.findViewById(R.id.meetune_mini_tab_icon))
-                    .setImageDrawable(open != null ? open.getIcon() : null);
-            mTab.setContentDescription(open != null ? open.getTitle() : null);
+            mTabIcon.setImageResource(R.drawable.ic_nav_home);
+            mTab.setContentDescription(mActivity.getString(R.string.meetune_home));
+            mSearchIcon.setImageResource(R.drawable.ic_mobile_search);
+            mSearch.setContentDescription(mActivity.getString(R.string.meetune_search));
         }
         mFolding = ValueAnimator.ofFloat(mFold, to);
         mFolding.setDuration(380);
@@ -296,25 +496,21 @@ final class MeeTuneMiniPill {
         int pillMarginRight = Math.round(right + (size + gap) * f);
         margins(mPill, pillMarginLeft, pillMarginRight, Math.round(openBottom + (rowBottom - openBottom) * f));
         // Where the music player's cover and name land as it minimizes: this pill's, open bar or folded.
-        int[] at = new int[2];
-        parent.getLocationOnScreen(at);
-        int pillLeft = at[0] + pillMarginLeft;
-        int pillTop = at[1] + parent.getHeight() - Math.round(openBottom + (rowBottom - openBottom) * f) - size;
+        parent.getLocationOnScreen(mAtTmp);
+        int pillLeft = mAtTmp[0] + pillMarginLeft;
+        int pillTop = mAtTmp[1] + parent.getHeight() - Math.round(openBottom + (rowBottom - openBottom) * f) - size;
         int pillWidth = parent.getWidth() - pillMarginLeft - pillMarginRight;
         int textRight = pillLeft + pillWidth - 14 * mDp;
-        android.graphics.Rect bounds;
         if (mPill.getVisibility() == View.VISIBLE) {
-            bounds = new android.graphics.Rect(pillLeft, pillTop, pillLeft + pillWidth, pillTop + size);
+            mPillBoundsRect.set(pillLeft, pillTop, pillLeft + pillWidth, pillTop + size);
         } else {
-            int[] navAt = new int[2];
-            mNavGlass.getLocationOnScreen(navAt);
-            int restBottom = navAt[1] - gap;
-            bounds = new android.graphics.Rect(navAt[0], restBottom - size, navAt[0] + mNavGlass.getWidth(), restBottom);
+            mNavGlass.getLocationOnScreen(mNavAtTmp);
+            int restBottom = mNavAtTmp[1] - gap;
+            mPillBoundsRect.set(mNavAtTmp[0], restBottom - size, mNavAtTmp[0] + mNavGlass.getWidth(), restBottom);
         }
-        MeeTune.setPill(this,
-                new android.graphics.Rect(pillLeft + 8 * mDp, pillTop + 8 * mDp, pillLeft + 48 * mDp, pillTop + 48 * mDp),
-                new android.graphics.Rect(pillLeft + 58 * mDp, pillTop, Math.max(pillLeft + 58 * mDp, textRight), pillTop + size),
-                bounds);
+        mPillCoverRect.set(pillLeft + 8 * mDp, pillTop + 8 * mDp, pillLeft + 48 * mDp, pillTop + 48 * mDp);
+        mPillTextRect.set(pillLeft + 58 * mDp, pillTop, Math.max(pillLeft + 58 * mDp, textRight), pillTop + size);
+        MeeTune.setPill(this, mPillCoverRect, mPillTextRect, mPillBoundsRect);
 
         // The bar splits into its two ends: each half shrinks, still glass, into a circle at its side
         // (the open tab's and Search's), the labels fading off as the icons come in.
@@ -332,10 +528,11 @@ final class MeeTuneMiniPill {
         mNavGlass.setAlpha(1f - swap);
         mNavGlass.setVisibility(swap >= 1f ? View.INVISIBLE : View.VISIBLE);
         float icon = Math.max(0f, Math.min(1f, (f - 0.35f) / 0.5f));
-        for (View dot : new View[] {mTab, mSearch}) {
-            dot.setAlpha(swap);
-            dot.setVisibility(f > 0f ? View.VISIBLE : View.GONE);
-        }
+        int dotVis = f > 0f ? View.VISIBLE : View.GONE;
+        mTab.setAlpha(swap);
+        mTab.setVisibility(dotVis);
+        mSearch.setAlpha(swap);
+        mSearch.setVisibility(dotVis);
         mTabIcon.setAlpha(icon);
         mSearchIcon.setAlpha(icon);
     }

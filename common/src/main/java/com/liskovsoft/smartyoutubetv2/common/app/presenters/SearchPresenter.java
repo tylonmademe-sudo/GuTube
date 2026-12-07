@@ -269,6 +269,13 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
         return mCurrentVideo;
     }
 
+    /** Reset per-launch query/voice/autoplay flags when opened directly via an Intent. */
+    public void resetLaunchState() {
+        mSearchText = null;
+        mIsVoice = false;
+        mStartPlay = false;
+    }
+
     private void startSearch(String searchText, boolean isVoice, boolean startPlay) {
         mSearchText = searchText;
         mIsVoice = isVoice;

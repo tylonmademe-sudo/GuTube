@@ -44,7 +44,9 @@ public final class MeeTuneLibrary {
     static final String NEW = "meetune:new-playlist";
     private static final String KEY = "local_library";
     private static final ExecutorService IMPORTS = Executors.newSingleThreadExecutor();
+    private static final ExecutorService STORE_EXEC = Executors.newSingleThreadExecutor(r -> new Thread(r, "meetune-lib-io"));
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    @Nullable private static JSONObject sCached;
 
     /** MeeTune's screen, told when the library changed (its Library and an open phone playlist reload). */
     @Nullable
@@ -56,18 +58,32 @@ public final class MeeTuneLibrary {
     // ------------------------------------------------------------------------------ store
 
     private static synchronized JSONObject load(Context c) {
+        if (sCached != null) {
+            return sCached;
+        }
         try {
             JSONObject o = new JSONObject(MeeTune.prefs(c).getString(KEY, "{}"));
             if (o.optJSONArray("playlists") == null) o.put("playlists", new JSONArray());
             if (o.optJSONArray("saved") == null) o.put("saved", new JSONArray());
+            sCached = o;
             return o;
         } catch (JSONException e) {
-            return new JSONObject();
+            JSONObject empty = new JSONObject();
+            try {
+                empty.put("playlists", new JSONArray());
+                empty.put("saved", new JSONArray());
+            } catch (JSONException ignored) {
+            }
+            sCached = empty;
+            return empty;
         }
     }
 
     private static synchronized void store(Context c, JSONObject library) {
-        MeeTune.prefs(c).edit().putString(KEY, library.toString()).apply();
+        sCached = library;
+        final String json = library.toString();
+        final Context app = c.getApplicationContext();
+        STORE_EXEC.execute(() -> MeeTune.prefs(app).edit().putString(KEY, json).apply());
         Runnable changed = sChanged;
         if (changed != null) MAIN.post(changed);
     }
@@ -113,7 +129,11 @@ public final class MeeTuneLibrary {
     }
 
     /** Adds the songs not in it yet, in order; how many were new. */
-    static synchronized int add(Context c, String browseId, List<MusicApi.Item> songs) {
+    static int add(Context c, String browseId, List<MusicApi.Item> songs) {
+        return add(c, browseId, songs, com.newtube.mobile.gmie.GmieModels.Source.LIBRARY);
+    }
+
+    static synchronized int add(Context c, String browseId, List<MusicApi.Item> songs, String source) {
         JSONObject library = load(c);
         JSONObject p = playlist(library, browseId);
         if (p == null) return 0;
@@ -128,6 +148,10 @@ public final class MeeTuneLibrary {
                 list.put(new JSONObject().put("v", song.videoId).put("t", song.title)
                         .put("a", song.artist != null ? song.artist : MeeTune.artist(song.subtitle)).put("art", song.art));
                 added++;
+                com.newtube.mobile.gmie.MusicEventTracker.instance(c).recordTrackSaved(
+                        MeeTune.trackSnapshot(song, null),
+                        source,
+                        browseId);
             }
             p.put("songs", list);
         } catch (JSONException ignored) {
@@ -181,18 +205,26 @@ public final class MeeTuneLibrary {
     }
 
     /** An album or playlist page saved on the phone (or taken off): its card in the Library opens it again. */
-    static synchronized void setSaved(Context c, String browseId, MusicApi.Item head, boolean on) {
+    static void setSaved(Context c, String browseId, MusicApi.Item head, boolean on) {
+        setSaved(c, browseId, head, on, com.newtube.mobile.gmie.GmieModels.Source.LIBRARY);
+    }
+
+    static synchronized void setSaved(Context c, String browseId, MusicApi.Item head, boolean on, String source) {
         JSONObject library = load(c);
         JSONObject s = saved(library, browseId);
-        try {
-            if (on && s == null) {
+        if (on && s == null) {
+            try {
                 library.getJSONArray("saved").put(new JSONObject().put("b", browseId).put("t", head.title)
                         .put("s", head.artist != null ? head.artist : head.subtitle).put("art", head.art));
+                com.newtube.mobile.gmie.MusicEventTracker.instance(c).recordCollectionSaved(
+                        browseId, head.title, head.artist != null ? head.artist : head.subtitle,
+                        source);
+            } catch (JSONException ignored) {
             }
-        } catch (JSONException ignored) {
+            store(c, library);
+        } else if (!on && s != null) {
+            delete(c, browseId);
         }
-        store(c, library);
-        if (!on && s != null) delete(c, browseId);
     }
 
     static boolean isPinned(Context c, String browseId) {
@@ -321,6 +353,9 @@ public final class MeeTuneLibrary {
      * as before.
      */
     static void addSheet(Activity a, MusicApi.Item song) {
+        String source = (a instanceof MeeTuneActivity)
+                ? ((MeeTuneActivity) a).gmieSourceForCurrentPage()
+                : com.newtube.mobile.gmie.GmieModels.Source.PLAYER;
         LinearLayout content = new LinearLayout(a);
         PopupWindow popup = MeeTuneSongMenu.glassPopup(a, content, 264, 28);
         List<MusicApi.Item> one = new ArrayList<>();
@@ -329,7 +364,7 @@ public final class MeeTuneLibrary {
             popup.dismiss();
             askName(a, null, name -> {
                 String id = create(a, name);
-                add(a, id, one);
+                add(a, id, one, source);
                 MobileSnackbar.show(a, a.getString(R.string.meetune_added_to, name));
             });
         });
@@ -337,15 +372,32 @@ public final class MeeTuneLibrary {
             if (!isPlaylist(card.browseId)) continue;
             MeeTuneSongMenu.row(content, R.drawable.ic_player_queue, card.title, card.subtitle, () -> {
                 popup.dismiss();
-                MobileSnackbar.show(a, a.getString(add(a, card.browseId, one) > 0
+                MobileSnackbar.show(a, a.getString(add(a, card.browseId, one, source) > 0
                         ? R.string.meetune_added_to : R.string.meetune_already_in, card.title));
             });
         }
-        if (MusicApi.signedIn(a)) {
+        if (MeeTune.signedIn(a)) {
             content.addView(MeeTuneSongMenu.divider(a));
             MeeTuneSongMenu.row(content, R.drawable.ic_player_playlist_add, a.getString(R.string.meetune_youtube_playlist), null, () -> {
                 popup.dismiss();
-                com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil.showAddToPlaylistDialog(a, MeeTune.video(song), null);
+                Context app = a.getApplicationContext();
+                com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMenuPresenter.VideoMenuCallback gmieCallback =
+                        new com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMenuPresenter.VideoMenuCallback() {
+                            @Override
+                            public void onItemAction(com.liskovsoft.smartyoutubetv2.common.app.models.data.Video videoItem, int action) {
+                            }
+
+                            @Override
+                            public void onPlaylistItemAdded(
+                                    com.liskovsoft.smartyoutubetv2.common.app.models.data.Video videoItem,
+                                    @Nullable String playlistId) {
+                                com.newtube.mobile.gmie.MusicEventTracker.instance(app).recordTrackSaved(
+                                        MeeTune.trackSnapshot(song, null),
+                                        source,
+                                        playlistId);
+                            }
+                        };
+                com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil.showAddToPlaylistDialog(a, MeeTune.video(song), gmieCallback);
             });
         }
         MeeTuneSongMenu.place(a, popup, null, true);

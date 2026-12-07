@@ -106,6 +106,10 @@ public final class CarMediaService extends MediaLibraryService {
     @Nullable private DefaultTrackSelector mSelector;
     @Nullable private CarPlayer mShown;
     @Nullable private MediaLibrarySession mSession;
+    @Nullable private com.newtube.mobile.gmie.PlaybackSessionTracker mGmieCarTracker;
+    private long mLastOutgoingPositionMs = -1L;
+    private long mLastKnownPositionMs = -1L;
+    @Nullable private String mLastKnownVideoId;
     /** The current song's like, as the account has it (null: unknown or signed out). */
     @Nullable private Boolean mLiked;
     /** The current song's timed lyrics, once found; {@link #mLyricsFor} says whose. */
@@ -116,6 +120,8 @@ public final class CarMediaService extends MediaLibraryService {
     private final Runnable mLyricTick = this::showLyricLine;
     /** The queue position already given fresh links once after an error (-1: none). */
     private int mRetriedIndex = -1;
+    /** Queue index currently auto-advancing due to unrecoverable playback error (-1: none). */
+    private int mRecoveringIndex = -1;
 
     @Override
     public void onCreate() {
@@ -136,6 +142,24 @@ public final class CarMediaService extends MediaLibraryService {
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
+        mGmieCarTracker = new com.newtube.mobile.gmie.PlaybackSessionTracker(
+                this, com.newtube.mobile.gmie.PlaybackSessionTracker.ORIGIN_CAR);
+        mGmieCarTracker.setPositionProvider(() -> {
+            ExoPlayer player = mPlayer;
+            if (player == null) {
+                return null;
+            }
+            MediaItem current = player.getCurrentMediaItem();
+            String vid = current != null ? CarMediaSource.videoId(current.mediaId) : null;
+            long pos = player.getCurrentPosition();
+            long dur = player.getDuration();
+            if (vid != null && pos >= 0L) {
+                mLastKnownVideoId = vid;
+                mLastKnownPositionMs = pos;
+            }
+            return new com.newtube.mobile.gmie.PlaybackSessionTracker.PlayerSample(
+                    vid, player.isPlaying(), pos, dur > 0L ? dur : 0L);
+        });
         mPlayer.addListener(new Player.Listener() {
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
@@ -145,12 +169,79 @@ public final class CarMediaService extends MediaLibraryService {
             @Override
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 mRetriedIndex = -1;
+                boolean suppressErrorSkip =
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && mRecoveringIndex != -1;
+                mRecoveringIndex = -1;
+                if (mGmieCarTracker != null && mPlayer != null) {
+                    long incomingPosMs = Math.max(0L, mPlayer.getCurrentPosition());
+                    long durMs = Math.max(0L, mPlayer.getDuration());
+                    long outgoingPosMs = mLastOutgoingPositionMs;
+                    if (outgoingPosMs < 0L && mLastKnownPositionMs >= 0L) {
+                        outgoingPosMs = mLastKnownPositionMs;
+                    }
+                    mLastOutgoingPositionMs = -1L;
+                    mGmieCarTracker.onCarMediaItemTransition(
+                            reason, gmiesnapshot(item, durMs), outgoingPosMs, incomingPosMs, durMs, suppressErrorSkip);
+                    mLastKnownVideoId = item != null ? CarMediaSource.videoId(item.mediaId) : null;
+                    mLastKnownPositionMs = incomingPosMs;
+                    if (mPlayer.isPlaying()) {
+                        mGmieCarTracker.onIsPlayingChanged(true, incomingPosMs, durMs);
+                    }
+                }
                 onSongChanged();
             }
 
             @Override
+            public void onPlaybackStateChanged(int playbackState) {
+                if (mGmieCarTracker != null && mPlayer != null) {
+                    long posMs = mPlayer.getCurrentPosition();
+                    if (posMs >= 0L) {
+                        MediaItem current = mPlayer.getCurrentMediaItem();
+                        mLastKnownVideoId = current != null ? CarMediaSource.videoId(current.mediaId) : null;
+                        mLastKnownPositionMs = posMs;
+                    }
+                    mGmieCarTracker.onPlaybackStateChanged(
+                            playbackState,
+                            mPlayer.getPlayWhenReady(),
+                            posMs,
+                            Math.max(0L, mPlayer.getDuration()));
+                }
+            }
+
+            @Override
             public void onIsPlayingChanged(boolean isPlaying) {
+                if (mGmieCarTracker != null && mPlayer != null) {
+                    long posMs = mPlayer.getCurrentPosition();
+                    if (posMs >= 0L) {
+                        MediaItem current = mPlayer.getCurrentMediaItem();
+                        mLastKnownVideoId = current != null ? CarMediaSource.videoId(current.mediaId) : null;
+                        mLastKnownPositionMs = posMs;
+                    }
+                    mGmieCarTracker.onIsPlayingChanged(
+                            isPlaying, posMs, Math.max(0L, mPlayer.getDuration()));
+                }
                 showLyricLine();
+            }
+
+            @Override
+            public void onPositionDiscontinuity(
+                    @NonNull Player.PositionInfo oldPosition,
+                    @NonNull Player.PositionInfo newPosition,
+                    int reason) {
+                boolean itemChanged = oldPosition.mediaItemIndex != newPosition.mediaItemIndex
+                        || (oldPosition.mediaItem != null && newPosition.mediaItem != null
+                                && !java.util.Objects.equals(oldPosition.mediaItem.mediaId, newPosition.mediaItem.mediaId));
+                if (itemChanged) {
+                    mLastOutgoingPositionMs = oldPosition.positionMs >= 0L ? oldPosition.positionMs : -1L;
+                    return;
+                }
+                if (newPosition.positionMs >= 0L) {
+                    mLastKnownPositionMs = newPosition.positionMs;
+                }
+                if (mGmieCarTracker != null && mPlayer != null) {
+                    mGmieCarTracker.onPositionDiscontinuity(
+                            reason, oldPosition.positionMs, newPosition.positionMs, Math.max(0L, mPlayer.getDuration()));
+                }
             }
 
             @Override
@@ -182,6 +273,11 @@ public final class CarMediaService extends MediaLibraryService {
         if (mSession != null) {
             mSession.release();
             mSession = null;
+        }
+        if (mGmieCarTracker != null) {
+            mGmieCarTracker.setPositionProvider(null);
+            mGmieCarTracker.onPlayerReleased(true);
+            mGmieCarTracker = null;
         }
         if (mPlayer != null) {
             mPlayer.release();
@@ -219,6 +315,7 @@ public final class CarMediaService extends MediaLibraryService {
                 });
             });
         } else if (player.hasNextMediaItem()) {
+            mRecoveringIndex = index;
             player.seekToNextMediaItem();
             player.prepare();
         }
@@ -647,6 +744,25 @@ public final class CarMediaService extends MediaLibraryService {
         return item != null ? CarMediaSource.videoId(item.mediaId) : null;
     }
 
+    @Nullable
+    private static com.newtube.mobile.gmie.GmieModels.TrackSnapshot gmiesnapshot(
+            @Nullable MediaItem item, long durationMs) {
+        if (item == null) return null;
+        String videoId = CarMediaSource.videoId(item.mediaId);
+        if (videoId == null) return null;
+        String title = item.mediaMetadata.title != null ? item.mediaMetadata.title.toString() : null;
+        String artist = item.mediaMetadata.artist != null ? item.mediaMetadata.artist.toString() : null;
+        String art = webArt(item.mediaMetadata.artworkUri);
+        com.newtube.mobile.gmie.GmieModels.TrackSnapshot snap =
+                com.newtube.mobile.ui.meetune.MeeTune.trackSnapshot(videoId, title, artist, art);
+        if (durationMs > 0L && snap.durationMs <= 0L) {
+            return new com.newtube.mobile.gmie.GmieModels.TrackSnapshot(
+                    snap.trackId, snap.title, snap.artistId, snap.artistName,
+                    snap.albumId, snap.albumName, durationMs, snap.musicVideoType, snap.artUrl);
+        }
+        return snap;
+    }
+
     private void onSongChanged() {
         ExoPlayer player = mPlayer;
         String videoId = currentVideoId();
@@ -790,6 +906,14 @@ public final class CarMediaService extends MediaLibraryService {
         mWork.execute(() -> {
             try {
                 CarMusic.like(this, videoId, title, artist, art, like);
+                if (like) {
+                    com.newtube.mobile.gmie.MusicEventTracker.instance(this).recordRating(
+                            com.newtube.mobile.ui.meetune.MeeTune.trackSnapshot(videoId, title, artist, art),
+                            true,
+                            com.newtube.mobile.gmie.GmieModels.Source.CAR_AUTO);
+                } else {
+                    com.newtube.mobile.gmie.MusicEventTracker.instance(this).notifyRatingCleared(videoId);
+                }
                 if (phone && mSession != null) { // the Library's Liked music tile, made by the first like
                     mMain.post(() -> mSession.notifyChildrenChanged(LIBRARY, Integer.MAX_VALUE, null));
                 }

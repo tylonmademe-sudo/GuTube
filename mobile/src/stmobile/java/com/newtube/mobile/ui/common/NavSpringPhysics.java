@@ -9,13 +9,13 @@ import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
-
-import java.util.WeakHashMap;
+import com.liskovsoft.smartyoutubetv2.tv.R;
 
 /**
  * GUTUBE(nav-spring): Tactile spring physics and clean transparency for bottom navigation items.
@@ -32,7 +32,6 @@ import java.util.WeakHashMap;
  * </ul>
  */
 public final class NavSpringPhysics {
-    private static final WeakHashMap<View, SpringPair> sSpringMap = new WeakHashMap<>();
 
     private NavSpringPhysics() {
     }
@@ -75,10 +74,14 @@ public final class NavSpringPhysics {
             }
         }
 
-        public void reset() {
+        public void cancel() {
             mPressed = false;
             scaleX.cancel();
             scaleY.cancel();
+        }
+
+        public void reset() {
+            cancel();
             iconView.setScaleX(1.0f);
             iconView.setScaleY(1.0f);
         }
@@ -96,7 +99,11 @@ public final class NavSpringPhysics {
         nav.setBackground(null);
 
         // Find and attach to each item view
-        nav.post(() -> attachToChildren(nav));
+        nav.post(() -> {
+            if (nav.isAttachedToWindow()) {
+                attachToChildren(nav);
+            }
+        });
     }
 
     public static void attachToChildren(@NonNull BottomNavigationView nav) {
@@ -123,13 +130,7 @@ public final class NavSpringPhysics {
             iconView = itemView;
         }
 
-        SpringPair pair = sSpringMap.get(itemView);
-        if (pair == null || pair.iconView != iconView) {
-            pair = new SpringPair(iconView);
-            sSpringMap.put(itemView, pair);
-        }
-
-        final SpringPair finalPair = pair;
+        final SpringPair finalPair = getOrCreatePair(itemView, iconView);
         itemView.setOnTouchListener((v, event) -> {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
@@ -142,6 +143,40 @@ public final class NavSpringPhysics {
         });
     }
 
+    @NonNull
+    private static SpringPair getOrCreatePair(@NonNull View itemView, @NonNull View iconView) {
+        Object existing = itemView.getTag(R.id.mobile_nav_spring_pair);
+        if (existing instanceof SpringPair && ((SpringPair) existing).iconView == iconView) {
+            return (SpringPair) existing;
+        }
+        SpringPair pair = new SpringPair(iconView);
+        itemView.setTag(R.id.mobile_nav_spring_pair, pair);
+        if (existing == null) {
+            // Attach detach-cleanup once per itemView so running springs release AnimationHandler.
+            itemView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(@NonNull View v) {
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(@NonNull View v) {
+                    Object tag = v.getTag(R.id.mobile_nav_spring_pair);
+                    if (tag instanceof SpringPair) {
+                        ((SpringPair) tag).cancel();
+                    }
+                }
+            });
+        }
+        return pair;
+    }
+
+    @VisibleForTesting
+    @Nullable
+    static SpringPair getPairForTest(@NonNull View itemView) {
+        Object tag = itemView.getTag(R.id.mobile_nav_spring_pair);
+        return tag instanceof SpringPair ? (SpringPair) tag : null;
+    }
+
     /**
      * Programmatically sets the pressed state on a tab's icon spring (e.g. during horizontal drag).
      */
@@ -149,20 +184,15 @@ public final class NavSpringPhysics {
         if (itemView == null) {
             return;
         }
-        SpringPair pair = sSpringMap.get(itemView);
+        SpringPair pair = getPairForTest(itemView);
         if (pair == null) {
             View icon = findIconView(itemView);
-            if (icon != null) {
-                pair = new SpringPair(icon);
-                sSpringMap.put(itemView, pair);
-            }
+            pair = getOrCreatePair(itemView, icon);
         }
-        if (pair != null) {
-            if (pressed) {
-                pair.press();
-            } else {
-                pair.release();
-            }
+        if (pressed) {
+            pair.press();
+        } else {
+            pair.release();
         }
     }
 
@@ -174,7 +204,7 @@ public final class NavSpringPhysics {
             int itemId = nav.getMenu().getItem(i).getItemId();
             View itemView = nav.findViewById(itemId);
             if (itemView != null) {
-                SpringPair pair = sSpringMap.get(itemView);
+                SpringPair pair = getPairForTest(itemView);
                 if (pair != null) {
                     pair.reset();
                 }

@@ -93,10 +93,7 @@ public final class NavLens extends View {
      * cores. ponytail: a coarse guess - a measured frame-time check would catch a slow GPU too.
      */
     public static boolean lowEnd(Context context) {
-        android.app.ActivityManager am = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
-        am.getMemoryInfo(memory);
-        return am.isLowRamDevice() || memory.totalMem < 3_500_000_000L || Runtime.getRuntime().availableProcessors() < 6;
+        return DevicePerformancePolicy.isEntry(context);
     }
 
     /**

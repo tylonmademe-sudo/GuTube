@@ -14,8 +14,11 @@ import android.provider.Settings;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.liskovsoft.smartyoutubetv2.tv.R;
+
+import java.lang.ref.WeakReference;
 
 /**
  * GUTUBE(issue #93): with the phone's Battery Saver on, the effects can go - no animations (as the
@@ -34,7 +37,8 @@ public final class BatterySaver {
     public static final int KEEP = 0;
 
     private static volatile boolean sLite;
-    @Nullable private static Activity sResumed; // asks only on a screen in front, never as a bare Toast
+    private static boolean sInstalled;
+    @Nullable private static WeakReference<Activity> sResumed; // asks only on a screen in front, never as a bare Toast
 
     private BatterySaver() {
     }
@@ -42,6 +46,23 @@ public final class BatterySaver {
     /** Effects are off right now: Battery Saver is on and the person chose that. */
     public static boolean lite() {
         return sLite;
+    }
+
+    /**
+     * Motion should settle immediately: either Battery Saver effects are off or the system
+     * animator duration scale is 0 (for example Android's "Remove animations" accessibility toggle).
+     */
+    public static boolean animationsDisabled(@Nullable Context context) {
+        if (sLite || !ValueAnimator.areAnimatorsEnabled()) {
+            return true;
+        }
+        if (context == null) {
+            return false;
+        }
+        return Settings.Global.getFloat(
+                context.getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f) == 0f;
     }
 
     public static int mode(@NonNull Context context) {
@@ -64,34 +85,56 @@ public final class BatterySaver {
     }
 
     public static void install(@NonNull Application app) {
+        if (sInstalled) {
+            return;
+        }
+        sInstalled = true;
         update(app);
         androidx.core.content.ContextCompat.registerReceiver(app, new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
                 update(context);
-                if (sResumed != null) {
-                    askOnce(sResumed); // turned on with the app open
+                Activity resumed = sResumed != null ? sResumed.get() : null;
+                if (resumed != null && !resumed.isFinishing() && !resumed.isDestroyed()) {
+                    askOnce(resumed); // turned on with the app open
                 }
             }
         }, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(@NonNull Activity activity) {
-                sResumed = activity;
+                sResumed = new WeakReference<>(activity);
                 askOnce(activity);
             }
 
             @Override public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle state) { }
             @Override public void onActivityStarted(@NonNull Activity activity) { }
             @Override public void onActivityPaused(@NonNull Activity activity) {
-                if (sResumed == activity) {
+                if (sResumed != null && sResumed.get() == activity) {
                     sResumed = null;
                 }
             }
             @Override public void onActivityStopped(@NonNull Activity activity) { }
             @Override public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle state) { }
-            @Override public void onActivityDestroyed(@NonNull Activity activity) { }
+            @Override public void onActivityDestroyed(@NonNull Activity activity) {
+                if (sResumed != null && sResumed.get() == activity) {
+                    sResumed = null;
+                }
+            }
         });
+    }
+
+    @VisibleForTesting
+    @Nullable
+    static Activity resumedForTest() {
+        return sResumed != null ? sResumed.get() : null;
+    }
+
+    @VisibleForTesting
+    static void resetForTest() {
+        sInstalled = false;
+        sResumed = null;
+        sLite = false;
     }
 
     /** The first time Battery Saver is on: offer to turn the effects off; never asked again. */

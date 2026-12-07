@@ -24,15 +24,42 @@
 -keepattributes SourceFile,LineNumberTable
 -keepattributes Signature
 -keepattributes *Annotation*
-#-keepattributes InnerClasses
+-keepattributes EnclosingMethod,InnerClasses
 
-#-keep public class com.liskovsoft.youtubeapi.** { *; }
-#-keep class okhttp3.**{*;}
-#-keep interface okhttp3.** { *; }
+# Preserve WebView JS bridges, Gson models, Parcelables, and ObjectAnimator View properties
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keepclassmembers class * extends android.view.View {
+    public <init>(android.content.Context);
+    public <init>(android.content.Context, android.util.AttributeSet);
+    public <init>(android.content.Context, android.util.AttributeSet, int);
+    void set*(***);
+    *** get*();
+}
+
+# Preserve JNI & reflection entrypoints across native/runtime boundaries
+-keep class com.eclipsesource.v8.** { *; }
+-keep class org.chromium.net.** { *; }
+-keep class org.conscrypt.** { *; }
+-keep class com.newtube.mobile.gmie.** { *; }
+-keep class com.newtube.mobile.ui.signin.** { *; }
+-keep class com.liskovsoft.youtubeapi.** { *; }
+-keep class com.liskovsoft.googleapi.** { *; }
+-keep class * implements com.bumptech.glide.module.GlideModule { *; }
+-keep class * extends com.bumptech.glide.module.AppGlideModule { *; }
 
 -dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
 -dontwarn com.jayway.jsonpath.**
 -dontwarn retrofit2.**
 -dontwarn org.slf4j.**
+-dontwarn org.conscrypt.**
+-dontwarn org.chromium.net.**
+-dontwarn com.sun.jna.**
+-dontwarn javax.naming.**
+-dontwarn lombok.Generated
 
 # End Enable minification

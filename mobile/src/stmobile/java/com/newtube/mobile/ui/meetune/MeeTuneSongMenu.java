@@ -82,15 +82,15 @@ public final class MeeTuneSongMenu {
                 }
             });
         }
-        PopupWindow popup = build(activity, item, browseId -> {
-            MeeTune.openOnReturn(browseId);
+        PopupWindow popup = build(activity, item, (browseId, title, artist) -> {
+            MeeTune.openOnReturn(browseId, title, artist);
             minimize.run();
         }, lyricsRow, car, upgrade, withEqualizer(tail, minimize));
         View target = anchor;
         if (target == null || !target.isShown()) {
-            View moreGlass = activity.findViewById(R.id.meetune_player_more_glass);
-            target = moreGlass != null && moreGlass.isShown()
-                    ? moreGlass
+            View morePill = activity.findViewById(R.id.meetune_player_top_actions_pill);
+            target = morePill != null && morePill.isShown()
+                    ? morePill
                     : activity.findViewById(R.id.meetune_player_head_more_glass);
         }
         if (target != null && target.isShown()) {
@@ -111,11 +111,19 @@ public final class MeeTuneSongMenu {
         return rows;
     }
 
-    static void show(Activity activity, View anchor, MusicApi.Item item, Consumer<String> openBrowse, Row... tail) {
+    interface BrowseOpener {
+        void open(String browseId, @Nullable String title, @Nullable String artist);
+    }
+
+    static void show(Activity activity, View anchor, MusicApi.Item item, BrowseOpener openBrowse, Row... tail) {
         place(activity, build(activity, item, openBrowse, null, null, null, tail), anchor, false);
     }
 
-    private static PopupWindow build(Activity a, MusicApi.Item item, Consumer<String> openBrowse,
+    static void show(Activity activity, View anchor, MusicApi.Item item, Consumer<String> openBrowse, Row... tail) {
+        show(activity, anchor, item, (browseId, title, artist) -> openBrowse.accept(browseId), tail);
+    }
+
+    private static PopupWindow build(Activity a, MusicApi.Item item, BrowseOpener openBrowse,
                                      @Nullable Row lyricsRow, @Nullable Row car, @Nullable Row upgrade, Row... tail) {
         LinearLayout content = new LinearLayout(a);
         PopupWindow popup = glassPopup(a, content, 264, 28);
@@ -163,6 +171,8 @@ public final class MeeTuneSongMenu {
         content.addView(divider(a));
         row(content, R.drawable.ic_meetune_radio, a.getString(R.string.meetune_start_radio), null, () -> {
             popup.dismiss();
+            com.newtube.mobile.gmie.MusicEventTracker.instance(a).noteProvenance(
+                    item.videoId, com.newtube.mobile.gmie.GmieModels.Source.RADIO, null, null);
             MusicApi.Item radio = copy(item);
             radio.playlistId = null; // MeeTune.video makes it the song's own radio (RDAMVM)
             MeeTune.play(a, radio);
@@ -202,17 +212,29 @@ public final class MeeTuneSongMenu {
         });
         content.addView(divider(a));
         if (item.albumId != null) {
+            String albumArtist = item.artist != null ? item.artist : MeeTune.artist(item.subtitle);
             row(content, R.drawable.ic_meetune_album, a.getString(R.string.meetune_open_album), item.album, () -> {
                 popup.dismiss();
-                openBrowse.accept(item.albumId);
+                openBrowse.open(item.albumId, item.album, albumArtist);
             });
         }
         if (item.artistId != null) {
             row(content, R.drawable.ic_meetune_artist, a.getString(R.string.meetune_open_artist), item.artist, () -> {
                 popup.dismiss();
-                openBrowse.accept(item.artistId);
+                openBrowse.open(item.artistId, item.artist, null);
             });
         }
+        row(content, R.drawable.ic_meetune_heart_broken, a.getString(R.string.meetune_not_interested), null, () -> {
+            popup.dismiss();
+            if (item.videoId != null) {
+                com.newtube.mobile.gmie.MusicEventTracker.instance(a).recordRating(
+                        new com.newtube.mobile.gmie.GmieModels.TrackSnapshot(
+                                item.videoId, item.title, item.artistId, item.artist,
+                                item.albumId, item.album, 0L, item.musicVideoType, item.art),
+                        false, "SONG_MENU");
+            }
+            MobileSnackbar.show(a, R.string.meetune_not_interested_done);
+        });
         row(content, R.drawable.ic_meetune_info, a.getString(R.string.meetune_song_info), null, () -> {
             popup.dismiss();
             songInfo(a, item);
@@ -437,7 +459,7 @@ public final class MeeTuneSongMenu {
                     ((android.animation.ValueAnimator) oldBlur).cancel();
                 }
                 glass.animate().cancel();
-                if (Boolean.TRUE.equals(glass.getTag(R.id.meetune_player_more_glass))) {
+                if (Boolean.TRUE.equals(glass.getTag(R.id.meetune_player_top_actions_pill))) {
                     glass.setPivotX(glass.getWidth());
                     glass.setPivotY(0f);
                     android.view.animation.PathInterpolator exitInterp =
@@ -555,7 +577,7 @@ public final class MeeTuneSongMenu {
         anchor.getLocationInWindow(at);
         int endOffset = Math.max(margin, screenW - (at[0] + anchor.getWidth()));
         int y = Math.max(minY, Math.min(at[1] + anchor.getHeight() + MeeTuneAdapter.dp(a, 8), maxBottom - height));
-        glass.setTag(R.id.meetune_player_more_glass, Boolean.TRUE);
+        glass.setTag(R.id.meetune_player_top_actions_pill, Boolean.TRUE);
         popup.setAnimationStyle(0);
         glass.setAlpha(0f);
         popup.showAtLocation(decor, Gravity.TOP | Gravity.END, endOffset, y);
@@ -622,14 +644,26 @@ public final class MeeTuneSongMenu {
         });
     }
 
-    /** A song's thumbs up or down on YouTube Music: the account's likes, so signed in only. */
+    /** A song's thumbs up or down on YouTube Music / YouTube: signed in via Web or OAuth2. */
     private static void rate(Activity a, MusicApi.Item item, String action, int done) {
-        if (!MusicApi.signedIn(a)) {
+        if (!MeeTune.signedIn(a)) {
             MobileSnackbar.show(a, R.string.meetune_rate_sign_in);
             return;
         }
-        MeeTune.run(a, () -> MusicApi.rate(a, item.videoId, action), (ok, error) ->
-                MobileSnackbar.show(a, ok != null ? done : R.string.meetune_rate_failed));
+        MeeTune.runSerialized(a, () -> MeeTuneAccountBridge.rate(a, item.videoId, action), (ok, error) -> {
+            if (ok != null && ("like".equals(action) || "dislike".equals(action))) {
+                MeeTune.syncLikedFromMenu(item.videoId, "like".equals(action));
+                String src = (a instanceof MeeTuneActivity)
+                        ? ((MeeTuneActivity) a).gmieSourceForCurrentPage()
+                        : com.newtube.mobile.gmie.GmieModels.Source.PLAYER;
+                com.newtube.mobile.gmie.MusicEventTracker.instance(a).recordRating(
+                        MeeTune.trackSnapshot(item, null), "like".equals(action), src);
+            } else if (ok != null && "removelike".equals(action)) {
+                MeeTune.syncLikedFromMenu(item.videoId, false);
+                com.newtube.mobile.gmie.MusicEventTracker.instance(a).notifyRatingCleared(item.videoId);
+            }
+            MobileSnackbar.show(a, ok != null ? done : R.string.meetune_rate_failed);
+        });
     }
 
     private static MusicApi.Item copy(MusicApi.Item item) {
@@ -641,6 +675,12 @@ public final class MeeTuneSongMenu {
         copy.playlistId = item.playlistId;
         copy.kind = item.kind;
         copy.artist = item.artist;
+        copy.artistId = item.artistId;
+        copy.album = item.album;
+        copy.albumId = item.albumId;
+        copy.duration = item.duration;
+        copy.durationMs = item.durationMs;
+        copy.musicVideoType = item.musicVideoType;
         return copy;
     }
 

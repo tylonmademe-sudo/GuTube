@@ -107,13 +107,16 @@
         android:layout_marginTop="16dp"
         android:background="@drawable/bg_glass_card"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:paddingHorizontal="14dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="14dp">
 
         <TextView
             android:id="@+id/github_update_whats_new_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fontFamily="@font/roboto_bold"
+            android:paddingHorizontal="2dp"
             android:text="What's new"
             android:textColor="@color/mobile_color_on_surface"
             android:textSize="16sp"
@@ -127,7 +130,8 @@
             android:fontFamily="@font/roboto_medium"
             android:text="GuTube"
             android:textColor="@color/mobile_color_on_surface_secondary"
-            android:textSize="13sp" />
+            android:textSize="13sp"
+            android:visibility="gone" />
 
         <com.newtube.mobile.ui.update.MaxHeightScrollView
             android:id="@+id/github_update_scroll"

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols Rounded "bookmark" (opsz=24, wght=300, FILL=0, GRAD=-25) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:scaleX="1.06"
+        android:scaleY="1.06">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M12,17.3 L8.04,18.99 Q7.19,19.36 6.42,18.85 T5.66,17.42 V5.39 q0,-0.71 0.5,-1.21 T7.37,3.68 h9.27 q0.71,0 1.21,0.5 t0.5,1.21 V17.42 q0,0.92 -0.76,1.43 t-1.61,0.14 L12,17.3 Z M12,15.74 l4.51,1.95 q0.15,0.07 0.29,-0.03 T16.94,17.4 V5.39 q0,-0.12 -0.1,-0.21 T16.63,5.08 H7.37 q-0.12,0 -0.21,0.1 T7.06,5.39 V17.4 q0,0.16 0.14,0.26 t0.29,0.03 L12,15.74 Z M12,5.08 H7.49 q-0.15,0 -0.29,0 t-0.14,0 q0,0 0.1,0 t0.21,0 h9.26 q0.12,0 0.21,0 t0.1,0 q0,0 -0.14,0 t-0.29,0 H12 Z" />
+    </group>
+</vector>

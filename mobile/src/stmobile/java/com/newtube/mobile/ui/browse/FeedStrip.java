@@ -636,15 +636,32 @@ final class FeedStrip extends RecyclerView.Adapter<FeedStrip.Holder> {
                     : (int) mColorEvaluator.evaluate(progress, active ? TEXT_COLOR : ACTIVE_TEXT_COLOR, textTarget);
 
             int radius = dp(context, 18);
+            int strokeColor = active ? 0x00000000 : 0x22FFFFFF;
+            int strokeWidth = active ? 0 : dp(context, 1);
+            int rippleColor = active ? 0x22000000 : 0x22FFFFFF;
+
+            android.graphics.drawable.Drawable bg = chip.getBackground();
+            if (bg instanceof RippleDrawable) {
+                RippleDrawable ripple = (RippleDrawable) bg;
+                android.graphics.drawable.Drawable content = ripple.getNumberOfLayers() > 0 ? ripple.getDrawable(0) : null;
+                if (content instanceof GradientDrawable) {
+                    GradientDrawable shape = (GradientDrawable) content;
+                    shape.setColor(bgColor);
+                    shape.setStroke(strokeWidth, strokeColor);
+                    ripple.setColor(ColorStateList.valueOf(rippleColor));
+                    chip.setTextColor(textColor);
+                    return;
+                }
+            }
+
             GradientDrawable shape = new GradientDrawable();
             shape.setShape(GradientDrawable.RECTANGLE);
             shape.setCornerRadius(radius);
             shape.setColor(bgColor);
             if (!active) {
-                shape.setStroke(dp(context, 1), 0x22FFFFFF);
+                shape.setStroke(strokeWidth, strokeColor);
             }
 
-            int rippleColor = active ? 0x22000000 : 0x22FFFFFF;
             GradientDrawable mask = new GradientDrawable();
             mask.setShape(GradientDrawable.RECTANGLE);
             mask.setCornerRadius(radius);

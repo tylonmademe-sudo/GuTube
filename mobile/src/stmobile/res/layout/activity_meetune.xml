@@ -34,6 +34,17 @@
 
         </com.newtube.mobile.ui.common.GlassSource>
 
+        <!-- Backlit spatial-color ambient glow for Music Home hero carousel: inside meetune_blur
+             and after meetune_cover_source so top/bottom Liquid Glass refracts it naturally. -->
+        <com.newtube.mobile.ui.meetune.MusicHomeAmbientView
+            android:id="@+id/meetune_home_ambient"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clickable="false"
+            android:focusable="false"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+
         <!-- Home's pull to refresh: a new Home from YouTube Music (MeeTube's own refresh, its haptics). -->
         <com.newtube.mobile.ui.common.HapticSwipeRefreshLayout
             android:id="@+id/meetune_swipe"
@@ -60,14 +71,11 @@
             android:id="@+id/meetune_skeleton"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical"
-            android:paddingHorizontal="@dimen/mobile_card_spacing"
             android:paddingTop="64dp"
-            android:visibility="gone">
-
-            <include layout="@layout/mobile_feed_skeleton_rows" />
-
-        </com.newtube.mobile.ui.common.ShimmerLinearLayout>
+            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/meetune_message"
@@ -135,6 +143,7 @@
         android:id="@+id/meetune_top"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:minHeight="60dp"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:gravity="center_vertical"
@@ -241,24 +250,25 @@
 
             <ImageView
                 android:id="@+id/meetune_brand_mark"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
+                android:layout_width="29dp"
+                android:layout_height="20dp"
+                android:layout_marginEnd="5dp"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_gutube_mark_default" />
+                android:src="@drawable/ic_ci_youtube_mark" />
 
             <TextView
                 android:id="@+id/meetune_brand_name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/roboto_condensed_bold"
+                android:fontFamily="sans-serif-condensed"
                 android:includeFontPadding="false"
-                android:letterSpacing="-0.035"
+                android:letterSpacing="-0.04"
                 android:maxLines="1"
-                android:text="@string/app_name"
-                android:textColor="@color/mobile_color_on_surface"
-                android:textSize="21sp" />
+                android:text="@string/meetune_name"
+                android:textColor="#FFFFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold" />
 
         </LinearLayout>
 
@@ -280,11 +290,12 @@
             android:layout_width="wrap_content"
             android:layout_height="44dp"
             android:ellipsize="end"
-            android:fontFamily="?attr/appFontMedium"
+            android:fontFamily="@font/meetune_display"
             android:gravity="center_vertical"
             android:maxLines="1"
             android:textColor="@color/mobile_color_on_surface"
-            android:textSize="22sp" />
+            android:textSize="22sp"
+            android:textStyle="bold" />
 
         <!-- The Library's search, beside its heading so it stays while the cards scroll: narrows
              the cards to the ones whose name has the words. -->
@@ -330,6 +341,46 @@
             android:layout_weight="1" />
 
         <com.newtube.mobile.ui.common.GlassView
+            android:id="@+id/meetune_gmie_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
+            android:clickable="true"
+            android:contentDescription="@string/meetune_gmie_control_center"
+            android:elevation="12dp"
+            android:focusable="true"
+            app:glassCornerRadius="999dp"
+            app:glassLiquid="?attr/gutubeNavLiquid"
+            app:glassStrokeColor="?attr/gutubeNavStrokeColor"
+            app:glassStrokeWidth="?attr/gutubeNavStrokeWidth"
+            app:glassTint="?attr/gutubeNavTint">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp">
+
+                <View
+                    android:id="@+id/meetune_gmie_dot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:layout_marginEnd="6dp" />
+
+                <TextView
+                    android:id="@+id/meetune_gmie_pill_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/meetune_gmie_pill"
+                    android:textColor="@color/mobile_color_on_surface"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+        </com.newtube.mobile.ui.common.GlassView>
+
+        <com.newtube.mobile.ui.common.GlassView
             android:id="@+id/meetune_sort"
             android:layout_width="44dp"
             android:layout_height="44dp"
@@ -360,17 +411,17 @@
             android:layout_width="44dp"
             android:layout_height="44dp"
             android:layout_marginStart="10dp"
-            android:clickable="true"
+            android:clickable="false"
             android:contentDescription="@string/meetune_account"
             android:elevation="0dp"
-            android:focusable="true"
+            android:focusable="false"
             android:visibility="gone"
             app:glassCornerRadius="0dp"
             app:glassLiquid="false"
             app:glassStrokeWidth="0dp"
             app:glassTint="@android:color/transparent">
 
-            <!-- The web (Google) account's avatar; hidden to match GuTube's clean top bar. -->
+            <!-- Signed-in Google/YouTube account avatar (hidden in GuTube Music). -->
             <ImageView
                 android:id="@+id/meetune_account_avatar"
                 android:layout_width="34dp"
@@ -540,7 +591,9 @@
         android:layout_width="match_parent"
         android:layout_height="56dp"
         android:layout_gravity="bottom"
+        android:clickable="true"
         android:elevation="16dp"
+        android:focusable="true"
         android:visibility="gone"
         app:glassCornerRadius="28dp"
         app:glassLiquid="?attr/gutubeNavLiquid"
@@ -554,7 +607,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="8dp"
-            android:paddingEnd="14dp">
+            android:paddingEnd="8dp">
 
             <ImageView
                 android:id="@+id/meetune_mini_art"
@@ -575,10 +628,11 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:fontFamily="?attr/appFontMedium"
+                    android:fontFamily="@font/meetune_display"
                     android:maxLines="1"
                     android:textColor="@color/mobile_color_on_surface"
-                    android:textSize="14sp" />
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -606,6 +660,20 @@
                 </LinearLayout>
 
             </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/meetune_mini_play"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/meetune_play_pause"
+                android:focusable="true"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_meetune_pause"
+                app:tint="#FFFFFFFF" />
 
         </LinearLayout>
 

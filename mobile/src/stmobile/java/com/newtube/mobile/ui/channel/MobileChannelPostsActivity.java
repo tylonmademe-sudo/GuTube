@@ -126,6 +126,7 @@ public class MobileChannelPostsActivity extends MobileActivity implements MiniPl
         mComments = new CommentsPanel(this, findViewById(R.id.mobile_comments_panel), new CommentsPanel.Host() {
             @Override public void onCommentTimestamp(long positionMs) { }
             @Override public void onCommentVideoLink(String videoId) {
+                com.newtube.mobile.ui.meetune.MeeTune.markExternalVideoLaunch();
                 PlaybackPresenter.instance(MobileChannelPostsActivity.this).openVideo(videoId);
             }
             @Override public void onCommentsPanelShown(boolean shown) { }
@@ -157,6 +158,7 @@ public class MobileChannelPostsActivity extends MobileActivity implements MiniPl
             load(true);
         });
         mMiniPlayer = new MobileMiniPlayerController(this);
+        com.newtube.mobile.ui.playback.MiniPlayerListInset.attach(findViewById(R.id.mobile_mini_player), mList);
         load(true);
     }
 
@@ -243,6 +245,7 @@ public class MobileChannelPostsActivity extends MobileActivity implements MiniPl
 
     private void openLink(CommunityPost.TextRun run) {
         if (run.videoId != null) {
+            com.newtube.mobile.ui.meetune.MeeTune.markExternalVideoLaunch();
             PlaybackPresenter.instance(this).openVideo(run.videoId);
         } else if (run.channelId != null && (run.channelId.startsWith("UC") || run.channelId.startsWith("@"))) {
             ChannelPresenter.instance(this).openChannel(run.channelId);
@@ -264,6 +267,7 @@ public class MobileChannelPostsActivity extends MobileActivity implements MiniPl
                 }
             }
             if (videoId != null) {
+                com.newtube.mobile.ui.meetune.MeeTune.markExternalVideoLaunch();
                 PlaybackPresenter.instance(this).openVideo(videoId);
             } else if (youtube && uri.getPathSegments().size() >= 2 && "channel".equals(uri.getPathSegments().get(0))) {
                 ChannelPresenter.instance(this).openChannel(uri.getPathSegments().get(1));

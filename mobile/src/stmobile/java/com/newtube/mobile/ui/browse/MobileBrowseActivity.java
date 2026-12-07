@@ -201,6 +201,7 @@ public class MobileBrowseActivity extends MobileActivity
     /** NEWTUBE(motion): last session's cards for the current section, shown only if its load fails. */
     @androidx.annotation.Nullable
     private List<Video> mLastSessionFallback;
+    private boolean mLastErrorHadSignInAction;
     /** NEWTUBE(motion): a reload's skeleton hid the grid (showReloadSkeleton). */
     private boolean mGridHiddenForSkeleton;
     private GridLayoutManager mLayoutManager;
@@ -426,6 +427,8 @@ public class MobileBrowseActivity extends MobileActivity
         // NEWTUBE(downloads): keep the Downloads grid live (progress badges, finished files)
         // while it is the section on screen; see onDownloadsChanged.
         DownloadRegistry.instance(this).addListener(mDownloadsListener);
+        com.newtube.mobile.ui.signin.UniversalSessionManager.instance(this)
+                .addListener(mUniversalSessionListener);
         handleOpenDownloads(getIntent());
         handleShortcutIntent(getIntent());
 
@@ -455,9 +458,25 @@ public class MobileBrowseActivity extends MobileActivity
         }
 
         // Live background notification scheduling (15-30m channel activity, 8h app updates)
-        com.newtube.mobile.notify.NotificationHelper.createNotificationChannels(this);
-        com.newtube.mobile.notify.ChannelNotificationWorker.schedule(this);
-        com.newtube.mobile.update.UpdateNotificationWorker.schedule(this);
+        if (!sStartupNotificationsScheduled) {
+            android.content.Context appContext = getApplicationContext();
+            com.newtube.mobile.LaunchMilestones.runAfterFirstFrame(3_000, () -> {
+                if (sStartupNotificationsScheduled || isFinishing() || isDestroyed()) {
+                    return;
+                }
+                sStartupNotificationsScheduled = true;
+                com.newtube.mobile.notify.NotificationHelper.createNotificationChannels(appContext);
+                com.newtube.mobile.notify.ChannelNotificationWorker.schedule(appContext);
+                com.newtube.mobile.update.UpdateNotificationWorker.schedule(appContext);
+            });
+        }
+    }
+
+    private static boolean sStartupNotificationsScheduled;
+
+    @androidx.annotation.VisibleForTesting
+    static void resetStartupNotificationsForTest() {
+        sStartupNotificationsScheduled = false;
     }
 
     private void bindViews() {
@@ -1057,16 +1076,24 @@ public class MobileBrowseActivity extends MobileActivity
             brand.setPaddingRelative(0, brand.getPaddingTop(), Math.round(8 * density), brand.getPaddingBottom());
         }
         View mark = findViewById(R.id.mobile_brand_mark);
+        if (mark instanceof ImageView) {
+            ((ImageView) mark).setImageTintList(null);
+        }
         if (mark != null && mark.getLayoutParams() != null) {
-            mark.getLayoutParams().width = Math.round(28 * density);
-            mark.getLayoutParams().height = Math.round(28 * density);
+            mark.getLayoutParams().width = Math.round(29 * density);
+            mark.getLayoutParams().height = Math.round(20 * density);
+            if (mark.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ((ViewGroup.MarginLayoutParams) mark.getLayoutParams()).setMarginEnd(
+                        NavTabs.showBrandName(this) ? Math.round(5 * density) : 0);
+            }
         }
         TextView name = findViewById(R.id.mobile_title_bar);
         if (name != null) {
-            name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 21);
-            name.setTypeface(com.newtube.mobile.ui.common.AppFonts.displayBold(this));
-            name.setLetterSpacing(-0.035f);
+            name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20);
+            name.setTypeface(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD));
+            name.setLetterSpacing(-0.04f);
             name.setIncludeFontPadding(false);
+            name.setTextColor(0xFFFFFFFF);
         }
     }
 
@@ -1678,8 +1705,7 @@ public class MobileBrowseActivity extends MobileActivity
                     // wiggle to wait out (it held the switch 700 ms); the bar slides away instead.
                     onNavItemChosen(itemId);
                 } else if (playNavLens(itemId)) {
-                    // The page swaps a frame later: its heaviest frames land while the lens swells in place.
-                    mBottomNav.postOnAnimation(() -> onNavItemChosen(itemId));
+                    onNavItemChosen(itemId);
                 } else {
                     View glass = findViewById(R.id.mobile_nav_glass);
                     if (glass != null && glass.getScaleX() == 1f // not while a drag's pop settles (#90)
@@ -2075,6 +2101,9 @@ public class MobileBrowseActivity extends MobileActivity
     private int mLastNonShortsNavItem = MediaGroup.TYPE_HOME + ITEM_ID_OFFSET;
 
     private void maybeLaunchShorts() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         if (!mShortsLaunchPending || mCurrentSectionId != MediaGroup.TYPE_SHORTS || mYouShowing || mNavLensGliding
                 || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
             return;
@@ -3189,7 +3218,11 @@ public class MobileBrowseActivity extends MobileActivity
         // Falls back to the persisted snapshot on the process's first paint of this section,
         // so even a cold start shows cards instead of the skeleton (display-only until the
         // refetch replaces it — see FeedCache class doc).
-        List<Video> cached = sectionId == VideoDownloads.SECTION_ID ? null : FeedCache.getOrRestore(sectionId);
+        final long cacheGen = FeedCache.generation();
+        List<Video> cached = sectionId == VideoDownloads.SECTION_ID
+                ? null
+                : FeedCache.getOrRestore(sectionId,
+                        restored -> onAsyncSnapshotRestored(sectionId, cacheGen, restored));
         // NEWTUBE(motion): last session's cards wait behind the skeleton (FeedCache
         // .isFromLastSession) - only a failed first load shows them (showError).
         mLastSessionFallback = null;
@@ -3233,6 +3266,33 @@ public class MobileBrowseActivity extends MobileActivity
             com.newtube.mobile.LaunchMilestones.onFeedSnapshotPainted(sectionId, mCurrentVideos.size());
         } else if (mLastSessionFallback != null) {
             setSkeletonVisible(true);
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    void onAsyncSnapshotRestored(int sectionId, long cacheGen, @androidx.annotation.Nullable List<Video> restored) {
+        if (isFinishing() || isDestroyed()
+                || sectionId != mCurrentSectionId
+                || FeedCache.generation() != cacheGen
+                || !mCurrentVideos.isEmpty()
+                || mLastSessionFallback != null
+                || restored == null || restored.isEmpty()
+                || !FeedCache.isFromLastSession(sectionId)) {
+            return;
+        }
+        mLastSessionFallback = restored;
+        if (mErrorContainer != null
+                && mErrorContainer.getVisibility() == View.VISIBLE
+                && !mLastErrorHadSignInAction) {
+            hideError();
+            mCurrentVideos.addAll(visibleFeedItems(mLastSessionFallback));
+            mLastSessionFallback = null;
+            mAwaitingFreshContent = true;
+            mAdapter.submitList(segmented(mCurrentVideos));
+            setSkeletonVisible(false);
+            if (mContentGrid != null) {
+                mContentGrid.setVisibility(View.VISIBLE);
+            }
         }
     }
 
@@ -4780,6 +4840,9 @@ public class MobileBrowseActivity extends MobileActivity
      * You-tab account header: name + email + circular avatar when signed in (official-app
      * style), the "Sign in" entry otherwise.
      */
+    private final com.newtube.mobile.ui.signin.UniversalSessionManager.SessionListener mUniversalSessionListener =
+            (prev, next) -> updateAccountRow();
+
     private void updateAccountRow() {
         if (mYouAccountText == null) {
             return;
@@ -4918,6 +4981,8 @@ public class MobileBrowseActivity extends MobileActivity
         // Snapshot the feeds to disk so the NEXT cold start paints cards instantly. onStop fires
         // once per backgrounding — the last reliable moment before most process deaths.
         FeedCache.persist();
+        // Release the secondary preview ExoPlayer when Browse is no longer visible (e.g. Music or background).
+        mPreview.release();
     }
 
     @Override
@@ -4930,6 +4995,7 @@ public class MobileBrowseActivity extends MobileActivity
         if (tab != 0 && mBottomNav.getMenu().findItem(tab) != null) {
             mBottomNav.setSelectedItemId(tab);
         }
+        syncMiniPlayer();
     }
 
     /** GUTUBE(search nav): the open Browse, whose tabs another screen's bar copies. */
@@ -5023,6 +5089,8 @@ public class MobileBrowseActivity extends MobileActivity
         mContentGrid.removeCallbacks(mRestoreItemAnimator);
         MiniPlayerBridge.unregisterMiniHost(this);
         DownloadRegistry.instance(this).removeListener(mDownloadsListener);
+        com.newtube.mobile.ui.signin.UniversalSessionManager.instance(this)
+                .removeListener(mUniversalSessionListener);
         AppUpdates.instance(this).removeListener(mUpdatesListener);
         mBottomNav.removeCallbacks(mAnnounceUpdateInstalled);
 
@@ -5876,6 +5944,7 @@ public class MobileBrowseActivity extends MobileActivity
         runOnUiThread(() -> {
             String actionText = data != null ? data.getActionText() : null;
             boolean hasSignInAction = actionText != null && !actionText.isEmpty();
+            mLastErrorHadSignInAction = hasSignInAction;
             // What the action button will carry. Cleared by the offline branch below, where the
             // button means "retry" rather than "run this error's own action".
             ErrorFragmentData actionData = data;
@@ -5971,6 +6040,7 @@ public class MobileBrowseActivity extends MobileActivity
     }
 
     private void hideError() {
+        mLastErrorHadSignInAction = false;
         if (mDownloadsEmptyLottie != null) {
             mDownloadsEmptyLottie.animate().cancel();
             mDownloadsEmptyLottie.cancelAnimation();

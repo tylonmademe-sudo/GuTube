@@ -619,14 +619,19 @@ public class PlayerTimeBar extends View implements TimeBar {
         // Glass: frosted white thickest at the crest and fading to the bar, a bright rim on top;
         // up to the dot it is lit more, as on YouTube.
         float crest = base - height;
+        if (mHeatPlayedShader == null || crest != mLastHeatCrest || base != mLastHeatBase) {
+            mHeatPlayedShader = new LinearGradient(0, crest, 0, base, 0x8CFFFFFF, 0x26FFFFFF, Shader.TileMode.CLAMP);
+            mHeatUnplayedShader = new LinearGradient(0, crest, 0, base, 0x4DFFFFFF, 0x0DFFFFFF, Shader.TileMode.CLAMP);
+            mLastHeatCrest = crest;
+            mLastHeatBase = base;
+        }
         mHeatPaint.setAlpha(Math.round(255 * mDrag));
         for (int part = 0; part < 2; part++) {
             boolean played = part == 0;
             canvas.save();
             canvas.clipRect(played ? left : playedX, crest - dp(3), played ? playedX : right, base);
             mHeatPaint.setStyle(Paint.Style.FILL);
-            mHeatPaint.setShader(new LinearGradient(0, crest, 0, base,
-                    played ? 0x8CFFFFFF : 0x4DFFFFFF, played ? 0x26FFFFFF : 0x0DFFFFFF, Shader.TileMode.CLAMP));
+            mHeatPaint.setShader(played ? mHeatPlayedShader : mHeatUnplayedShader);
             canvas.drawPath(mHeatPath, mHeatPaint);
             mHeatPaint.setShader(null);
             mHeatPaint.setStyle(Paint.Style.STROKE);
@@ -1098,10 +1103,23 @@ public class PlayerTimeBar extends View implements TimeBar {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        mThumb = SeekThumb.load(getContext()); // picked up again each time the player opens
-        if (mThumb != null) {
-            mThumb.setCallback(this);
-        }
+        final int gen = ++mThumbLoadGen;
+        SeekThumb.loadAsync(getContext(), d -> {
+            if (gen != mThumbLoadGen || !isAttachedToWindow()) {
+                return;
+            }
+            if (mThumb != null) {
+                mThumb.setCallback(null);
+                if (mThumb instanceof android.graphics.drawable.Animatable) {
+                    ((android.graphics.drawable.Animatable) mThumb).stop();
+                }
+            }
+            mThumb = d;
+            if (mThumb != null) {
+                mThumb.setCallback(this);
+            }
+            invalidate();
+        });
     }
 
     @Override
@@ -1112,6 +1130,7 @@ public class PlayerTimeBar extends View implements TimeBar {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        mThumbLoadGen++;
         if (mThumb != null) {
             mThumb.setCallback(null);
             if (mThumb instanceof android.graphics.drawable.Animatable) {
@@ -1121,7 +1140,21 @@ public class PlayerTimeBar extends View implements TimeBar {
         }
         endTouch(true);
         mKeyHandler.removeCallbacks(mStopKeyScrub);
+        if (mShowAnimator != null) {
+            mShowAnimator.cancel();
+            mShowAnimator = null;
+        }
+        if (mDragAnimator != null) {
+            mDragAnimator.cancel();
+            mDragAnimator = null;
+        }
     }
+
+    @Nullable private LinearGradient mHeatPlayedShader;
+    @Nullable private LinearGradient mHeatUnplayedShader;
+    private float mLastHeatCrest = Float.NaN;
+    private float mLastHeatBase = Float.NaN;
+    private int mThumbLoadGen;
 
     private void animateDrag(float target) {
         if (mDragAnimator != null) {

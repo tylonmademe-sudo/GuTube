@@ -43,10 +43,16 @@ public class SearchTagAdapter extends RecyclerView.Adapter<SearchTagAdapter.TagV
         void onTagInsert(Tag tag);
     }
 
+    /** Optional override controlling whether a row renders the clock icon. */
+    public interface HistoryPredicate {
+        boolean isHistory(String tag);
+    }
+
     private final List<Tag> mTags = new ArrayList<>();
     private final OnTagClickListener mClickListener;
     private final OnTagLongClickListener mLongClickListener;
     private final OnTagInsertListener mInsertListener;
+    private HistoryPredicate mHistoryPredicate;
     private boolean mHistoryMode;
 
     public SearchTagAdapter(OnTagClickListener clickListener, OnTagLongClickListener longClickListener,
@@ -54,6 +60,10 @@ public class SearchTagAdapter extends RecyclerView.Adapter<SearchTagAdapter.TagV
         mClickListener = clickListener;
         mLongClickListener = longClickListener;
         mInsertListener = insertListener;
+    }
+
+    public void setHistoryPredicate(HistoryPredicate predicate) {
+        mHistoryPredicate = predicate;
     }
 
     /** History mode = rows came from an empty-query lookup (the user's past searches). */
@@ -102,7 +112,10 @@ public class SearchTagAdapter extends RecyclerView.Adapter<SearchTagAdapter.TagV
         Tag tag = mTags.get(position);
         // NEWTUBE(search-history): a typed query's rows can be past searches too (the fallback
         // when the suggest endpoint has nothing - SearchServiceGates); those keep the clock.
-        boolean history = mHistoryMode || (tag != null && SearchServiceGates.isHistoryTag(tag.tag));
+        boolean isLocalHistory = tag != null && (mHistoryPredicate != null
+                ? mHistoryPredicate.isHistory(tag.tag)
+                : SearchServiceGates.isHistoryTag(tag.tag));
+        boolean history = mHistoryMode || isLocalHistory;
         holder.bind(tag, history, mClickListener, mLongClickListener, mInsertListener);
     }
 

@@ -287,16 +287,17 @@ final class SettingsSearch {
                     case SettingsRow.KIND_CHOICE:
                         break;
                     case SettingsRow.KIND_CUSTOM:
-                        if (row.options == null && row.toggle == null) {
-                            continue; // the Tabs page's bar editor
+                        if (row.options == null && row.toggle == null && row.summary == null) {
+                            continue; // non-searchable decorative custom rows (e.g. Tabs bar editor)
                         }
-                        break; // a choice drawn as tiles, or a switch with a picture (Tiles)
+                        break; // choice/toggle custom rows or rows providing summary text
                     default:
                         continue;
                 }
 
                 int icon = root ? row.icon : sectionIcon;
-                String path = root || group == null ? pagePath : pagePath + SEPARATOR + group;
+                String path = root ? (group != null ? String.valueOf(group) : pagePath)
+                        : (group == null ? pagePath : pagePath + SEPARATOR + group);
                 StringBuilder options = new StringBuilder();
                 if (row.options != null) {
                     for (SettingsRow.Option option : row.options) {
@@ -315,12 +316,14 @@ final class SettingsSearch {
                         ? context.getString(R.string.mobile_settings_account) + " "
                                 + keywords.get(context.getString(R.string.mobile_settings_account))
                         : keywords.get(String.valueOf(row.title));
+                String pathWords = group != null ? inherited + " " + group : inherited;
                 // A row also answers, weakly, to its section's words ("subtitles" finds Captions' rows).
-                entries.add(new Entry(pageId, row.page, account, row.title, path, inherited, icon, entries.size(),
+                entries.add(new Entry(pageId, row.page, account, row.title, path, pathWords, icon, entries.size(),
                         words, options.toString(), summary));
 
                 if (row.page != null && visited.add(row.page)) {
-                    pending.add(new Object[] {row.page, root ? "" : pagePath, icon,
+                    String nextParent = root ? (group != null ? String.valueOf(group) : "") : pagePath;
+                    pending.add(new Object[] {row.page, nextParent, icon,
                             words != null ? inherited + " " + words : inherited});
                 }
             }

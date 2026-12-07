@@ -224,6 +224,15 @@ public class UnifiedPillNavView extends View {
         }
     }
 
+    public void setTypeface(@Nullable android.graphics.Typeface tf) {
+        if (tf != null && mTextPaint.getTypeface() != tf) {
+            mTextPaint.setTypeface(tf);
+            computeTabLayouts(getWidth());
+            requestLayout();
+            invalidate();
+        }
+    }
+
     public void setLabels(@Nullable List<? extends CharSequence> labels, int selectedIndex) {
         mLabels.clear();
         if (labels != null) {
@@ -546,14 +555,14 @@ public class UnifiedPillNavView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         if (mMode == MODE_FIXED && w > 0) {
             computeTabLayouts(w);
-            if (!mScrubbing && mSelectedIndex >= 0 && mSelectedIndex < mTabLayouts.size()) {
-                TabLayout target = mTabLayouts.get(mSelectedIndex);
-                mTargetLeft = target.left;
-                mTargetRight = target.right;
-                if (!mRunning) {
-                    mLeft = mTargetLeft;
-                    mRight = mTargetRight;
-                }
+        }
+        if (!mScrubbing && mSelectedIndex >= 0 && mSelectedIndex < mTabLayouts.size()) {
+            TabLayout target = mTabLayouts.get(mSelectedIndex);
+            mTargetLeft = target.left;
+            mTargetRight = target.right;
+            if (!mRunning) {
+                mLeft = mTargetLeft;
+                mRight = mTargetRight;
             }
         }
     }
@@ -740,8 +749,35 @@ public class UnifiedPillNavView extends View {
     }
 
     @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (!mRunning && !mScrubbing && mSelectedIndex >= 0 && mSelectedIndex < mTabLayouts.size()) {
+            TabLayout target = mTabLayouts.get(mSelectedIndex);
+            mTargetLeft = target.left;
+            mTargetRight = target.right;
+            mLeft = mTargetLeft;
+            mRight = mTargetRight;
+            invalidate();
+        }
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         stopAnimation();
+        mPressedIndex = -1;
+        mPressScale = 1.0f;
+        mTargetPressScale = 1.0f;
+        mVelocityPress = 0f;
+        mScrubbing = false;
+        if (mSelectedIndex >= 0 && mSelectedIndex < mTabLayouts.size()) {
+            TabLayout target = mTabLayouts.get(mSelectedIndex);
+            mTargetLeft = target.left;
+            mTargetRight = target.right;
+            mLeft = mTargetLeft;
+            mRight = mTargetRight;
+            mVelocityLeft = 0f;
+            mVelocityRight = 0f;
+        }
     }
 }

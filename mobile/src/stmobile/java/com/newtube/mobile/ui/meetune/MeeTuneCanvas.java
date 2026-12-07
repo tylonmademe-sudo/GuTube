@@ -84,6 +84,7 @@ public final class MeeTuneCanvas {
     /** Public, read only, used by Tidal's own web player. */
     private static final String TIDAL_TOKEN = "vNVdglQOjFJJGG2U";
     private static final ExecutorService WORKER = Executors.newFixedThreadPool(2);
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build();
     /** Per song id; "" is a song with none. */
     private static final Map<String, String> SPOTIFY = new HashMap<>();
@@ -184,6 +185,70 @@ public final class MeeTuneCanvas {
         }
     }
 
+    /** Resolves the song's official 16:9 music video id (OMV) off the UI thread and returns it (or null) on main. */
+    public static void resolveVideoId(Context context, String songId, Consumer<String> done) {
+        if (songId == null || songId.isEmpty()) {
+            done.accept(null);
+            return;
+        }
+        String cached;
+        synchronized (VIDEOS) {
+            cached = VIDEOS.get(songId);
+        }
+        if (cached != null) {
+            done.accept(cached.isEmpty() ? null : cached);
+            return;
+        }
+        Context app = context.getApplicationContext();
+        WORKER.execute(() -> {
+            String omv = null;
+            try {
+                omv = MusicApi.musicVideo(app, songId);
+            } catch (Exception ignored) {
+            }
+            String stored = omv != null ? omv : "";
+            synchronized (VIDEOS) {
+                VIDEOS.put(songId, stored);
+            }
+            String result = stored.isEmpty() ? null : stored;
+            MAIN.post(() -> done.accept(result));
+        });
+    }
+
+    /** Fetches playable MediaItemFormatInfo for {@code omvId} off the UI thread and returns on main. */
+    public static void fetchVideoFormatInfo(String omvId, Consumer<MediaItemFormatInfo> done) {
+        if (omvId == null || omvId.isEmpty()) {
+            done.accept(null);
+            return;
+        }
+        WORKER.execute(() -> {
+            MediaItemFormatInfo info = null;
+            try {
+                info = YouTubeMediaItemService.instance().getSpeculativeFormatInfo(omvId);
+                if (info == null || info.isUnplayable()) {
+                    info = YouTubeMediaItemService.instance().getFormatInfoObserve(omvId).blockingFirst();
+                }
+            } catch (Exception ignored) {
+            }
+            MediaItemFormatInfo result = (info != null && !info.isUnplayable()) ? info : null;
+            MAIN.post(() -> done.accept(result));
+        });
+    }
+
+    @Nullable
+    public static String pickDirectVideoUrl(@Nullable MediaItemFormatInfo info, int maxHeight) {
+        if (info == null) return null;
+        MediaFormat best = pickFormat(info.getAdaptiveFormats(), maxHeight);
+        if (best != null && best.getUrl() != null) return best.getUrl();
+        List<MediaFormat> urls = info.getUrlFormats();
+        if (urls != null) {
+            for (MediaFormat f : urls) {
+                if (f != null && f.getUrl() != null) return f.getUrl();
+            }
+        }
+        return null;
+    }
+
     private static boolean inSet(Context c, String key, String id) {
         return MeeTune.prefs(c).getStringSet(key, java.util.Collections.emptySet()).contains(id);
     }
@@ -227,7 +292,7 @@ public final class MeeTuneCanvas {
                 // offline or a source hiccup: the still cover, and the next play asks again
             }
             Clip found = clip;
-            new Handler(Looper.getMainLooper()).post(() -> done.accept(found));
+            MAIN.post(() -> done.accept(found));
         });
     }
 

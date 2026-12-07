@@ -8,6 +8,8 @@ import android.widget.ImageButton;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
@@ -37,6 +39,7 @@ import com.newtube.mobile.ui.common.MobileSnackbar;
 import com.newtube.mobile.ui.common.ShortsFilter;
 import com.newtube.mobile.ui.playback.MiniPlayerBridge;
 import com.newtube.mobile.ui.playback.MobileMiniPlayerController;
+import com.newtube.mobile.ui.search.MobileSearchActivity;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -136,6 +139,24 @@ public class MobileChannelUploadsActivity extends MobileActivity
     @Nullable private String mOwnPlaylistTitle;
     /** The playlist already asked about, so each one is checked once. */
     @Nullable private String mOwnCheckedFor;
+
+    private final ActivityResultLauncher<Intent> mAddVideosLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() != RESULT_OK || result.getData() == null) {
+                    return;
+                }
+                Intent data = result.getData();
+                if (!data.getBooleanExtra(MobileSearchActivity.EXTRA_PLAYLIST_ADDED, false)) {
+                    return;
+                }
+                String addedPlaylistId = data.getStringExtra(MobileSearchActivity.EXTRA_ADD_PLAYLIST_ID);
+                String currentPlaylistId = openerPlaylistId();
+                if (currentPlaylistId != null && currentPlaylistId.equals(addedPlaylistId)
+                        && mPresenter != null && !playlistBusy()) {
+                    mPresenter.reload(!mVideos.isEmpty());
+                }
+            });
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -299,10 +320,11 @@ public class MobileChannelUploadsActivity extends MobileActivity
             public void onAddVideos() {
                 String playlistId = openerPlaylistId();
                 if (playlistId != null) {
-                    com.newtube.mobile.ui.search.MobileSearchActivity.startAddingTo(playlistId,
-                            mTitleView.getText().toString());
-                    com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter
-                            .instance(MobileChannelUploadsActivity.this).startSearch(null);
+                    Intent intent = new Intent(MobileChannelUploadsActivity.this, MobileSearchActivity.class);
+                    intent.putExtra(MobileSearchActivity.EXTRA_ADD_PLAYLIST_ID, playlistId);
+                    intent.putExtra(MobileSearchActivity.EXTRA_ADD_PLAYLIST_TITLE,
+                            mTitleView != null ? mTitleView.getText().toString() : "");
+                    mAddVideosLauncher.launch(intent);
                 }
             }
 
@@ -1069,12 +1091,6 @@ public class MobileChannelUploadsActivity extends MobileActivity
 
         if (mPresenter != null) {
             mPresenter.onViewResumed();
-        }
-        // GUTUBE(playlist page): back from + search with videos added: show them.
-        String playlistId = openerPlaylistId();
-        if (playlistId != null && com.newtube.mobile.ui.search.MobileSearchActivity.consumeAdded(playlistId)
-                && mPresenter != null && !playlistBusy()) {
-            mPresenter.reload(!mVideos.isEmpty());
         }
         // Last-resumed host wins: a video opened from this list minimizes back onto it.
         MiniPlayerBridge.registerMiniHost(this);

@@ -56,17 +56,20 @@ public final class MeeTubeSongPill {
 
     /** A MeeTube screen came to the front with a song docked: true when the pill shows it (hide the card). */
     public static boolean show() {
-        ExoPlayer player = MiniPlayerBridge.getPlayer();
-        Video video = MiniPlayerBridge.getVideo();
+        MiniPlayerBridge.ensureActiveForLiveMusic();
+        ExoPlayer player = MiniPlayerBridge.getLivePlayer();
+        Video video = MiniPlayerBridge.getLiveVideo();
         Object host = MiniPlayerBridge.getMiniHost();
-        if (player == null || video == null || !MeeTune.isMusic(video) || !(host instanceof Activity)
-                || host instanceof MeeTuneActivity || !(sOn || player.getPlayWhenReady())) {
+        if (player == null || video == null || MiniPlayerBridge.isClosing()
+                || (!MeeTune.isMusicSessionActive() && !MeeTune.isMusic(video))
+                || !(host instanceof Activity) || host instanceof MeeTuneActivity
+                || !(sOn || player.getPlayWhenReady() || MeeTune.isMusicSessionActive())) {
             hide();
             return false;
         }
         sOn = true;
         Activity activity = (Activity) host;
-        if (sOverlay == null || sOverlay.mActivity != activity || sOverlay.getParent() == null) {
+        if (sOverlay == null || sOverlay.mActivity != activity || sOverlay.mPlayer != player || sOverlay.getParent() == null) {
             if (sOverlay != null) sOverlay.detach();
             sOverlay = new Overlay(activity, player);
             ((ViewGroup) activity.findViewById(android.R.id.content)).addView(sOverlay,
@@ -102,9 +105,14 @@ public final class MeeTubeSongPill {
         private final ProgressRing mRing;
         private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         @Nullable
+        private String mVideoId;
+        @Nullable
         private String mArtUrl;
         @Nullable
+        private android.graphics.Bitmap mArtBitmap;
+        @Nullable
         private android.graphics.drawable.Drawable mRingArt;
+        private long mAccentGen;
         private Boolean mShownPlaying;
         /** The edge the pill is heading for while dragged, -1 none; how near (0..1); past it (let go closes). */
         private int mEdge = -1;
@@ -116,6 +124,7 @@ public final class MeeTubeSongPill {
                 refresh();
             }
         };
+        private final Runnable mSessionListener = this::refresh;
         private final Runnable mTick = new Runnable() {
             @Override
             public void run() {
@@ -159,8 +168,12 @@ public final class MeeTubeSongPill {
             mPlay.setContentDescription(activity.getString(R.string.meetune_play_pause));
             mPlay.setOnClickListener(v -> {
                 Haptics.click(v);
-                mRing.pulse(!mPlayer.getPlayWhenReady());
-                mPlayer.setPlayWhenReady(!mPlayer.getPlayWhenReady());
+                boolean resume = !mPlayer.getPlayWhenReady();
+                if (resume) {
+                    com.newtube.mobile.ui.browse.HomePreview.muteActivePreview();
+                }
+                mRing.pulse(resume);
+                mPlayer.setPlayWhenReady(resume);
             });
             mPill.addView(mPlay, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
@@ -181,10 +194,14 @@ public final class MeeTubeSongPill {
             addView(mPill, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
             mPill.setVisibility(INVISIBLE); // until placed (onLayout)
             mPlayer.addListener(mListener);
+            MeeTune.addSessionListener(mSessionListener);
             post(mTick);
         }
 
         void detach() {
+            mAccentGen++;
+            mRingArt = null;
+            MeeTune.removeSessionListener(mSessionListener);
             mPlayer.removeListener(mListener);
             removeCallbacks(mTick);
             if (getParent() != null) ((ViewGroup) getParent()).removeView(this);
@@ -192,6 +209,9 @@ public final class MeeTubeSongPill {
 
         @Override
         protected void onDetachedFromWindow() { // the screen went away with the pill on it
+            mAccentGen++;
+            mRingArt = null;
+            MeeTune.removeSessionListener(mSessionListener);
             mPlayer.removeListener(mListener);
             removeCallbacks(mTick);
             if (sOverlay == this) sOverlay = null;
@@ -199,8 +219,8 @@ public final class MeeTubeSongPill {
         }
 
         void refresh() {
-            Video video = MiniPlayerBridge.getVideo();
-            if (video == null || !MeeTune.isMusic(video)) { // a MeeTube video took the player
+            Video video = MiniPlayerBridge.getLiveVideo();
+            if (video == null || (!MeeTune.isMusicSessionActive() && !MeeTune.isMusic(video))) { // a MeeTube video took the player
                 if (sOverlay == this) hide();
                 return;
             }
@@ -210,17 +230,106 @@ public final class MeeTubeSongPill {
                 mShownPlaying = playing;
             }
             mPill.setContentDescription(video.title);
-            String url = MeeTune.art(video);
-            if (!Objects.equals(url, mArtUrl)) {
+            android.graphics.Bitmap resolved = MeeTune.getResolvedCover(video.videoId);
+            String url = MeeTune.artHighRes(video);
+            boolean idChanged = !Objects.equals(video.videoId, mVideoId);
+            if (resolved != null && !resolved.isRecycled()) {
+                if (idChanged || mArtBitmap != resolved) {
+                    mAccentGen++;
+                    mRingArt = null;
+                    mVideoId = video.videoId;
+                    mArtUrl = url;
+                    mArtBitmap = resolved;
+                    Glide.with(mArt).clear(mArt);
+                    mArt.setImageBitmap(resolved);
+                }
+            } else if (idChanged || !Objects.equals(url, mArtUrl) || mArtBitmap != null) {
+                mAccentGen++;
+                mRingArt = null;
+                mVideoId = video.videoId;
                 mArtUrl = url;
-                Glide.with(mArt).load(url).into(mArt);
+                mArtBitmap = null;
+                Glide.with(mArt).clear(mArt);
+                final String expectedVideoId = video.videoId;
+                com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable> listener =
+                        new com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable>() {
+                            @Override
+                            public boolean onLoadFailed(
+                                    @Nullable com.bumptech.glide.load.engine.GlideException e,
+                                    Object model,
+                                    com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable> target,
+                                    boolean isFirstResource) {
+                                return false;
+                            }
+
+                            @Override
+                            public boolean onResourceReady(
+                                    android.graphics.drawable.Drawable resource,
+                                    Object model,
+                                    com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable> target,
+                                    com.bumptech.glide.load.DataSource dataSource,
+                                    boolean isFirstResource) {
+                                if (Objects.equals(mVideoId, expectedVideoId)) {
+                                    updateRingAccent(resource, expectedVideoId);
+                                }
+                                return false;
+                            }
+                        };
+                if (video.videoId != null) {
+                    String fallback = "https://i.ytimg.com/vi/" + video.videoId + "/hqdefault.jpg";
+                    Glide.with(mArt).load(url).error(Glide.with(mArt).load(fallback)).listener(listener).into(mArt);
+                } else {
+                    Glide.with(mArt).load(url).listener(listener).into(mArt);
+                }
             }
-            android.graphics.drawable.Drawable cover = mArt.getDrawable();
-            if (cover != null && cover != mRingArt && cover.getIntrinsicWidth() > 0) { // the ring glows in the cover's colour
-                mRingArt = cover;
-                int accent = com.newtube.mobile.ui.playback.MeeTunePlayerSkin.accent(cover);
-                mRing.setColor(accent == 0xFFF2F2F2 ? 0 : accent);
+            updateRingAccent(mArt.getDrawable(), video.videoId);
+        }
+
+        private void updateRingAccent(@Nullable android.graphics.drawable.Drawable cover,
+                                      @Nullable String expectedVideoId) {
+            if (cover == null || cover == mRingArt || cover.getIntrinsicWidth() <= 0) {
+                return;
             }
+            final android.graphics.Bitmap bmp;
+            final boolean ownsSnapshot;
+            if (cover instanceof android.graphics.drawable.BitmapDrawable) {
+                bmp = ((android.graphics.drawable.BitmapDrawable) cover).getBitmap();
+                if (bmp == null || bmp.isRecycled()) {
+                    return;
+                }
+                ownsSnapshot = false;
+            } else {
+                bmp = CoverGlow.snapshot24(cover);
+                if (bmp == null) {
+                    return;
+                }
+                ownsSnapshot = true;
+            }
+            mRingArt = cover;
+            final long gen = ++mAccentGen;
+            final android.content.res.Resources res = getResources();
+            CoverGlow.ACCENT_EXEC.execute(() -> {
+                try {
+                    if (bmp.isRecycled()) {
+                        return;
+                    }
+                    int accent = com.newtube.mobile.ui.playback.MeeTunePlayerSkin.accent(
+                            new android.graphics.drawable.BitmapDrawable(res, bmp));
+                    int color = accent == 0xFFF2F2F2 ? 0 : accent;
+                    post(() -> {
+                        if (isAttachedToWindow()
+                                && mAccentGen == gen
+                                && mRingArt == cover
+                                && Objects.equals(mVideoId, expectedVideoId)) {
+                            mRing.setColor(color);
+                        }
+                    });
+                } finally {
+                    if (ownsSnapshot && !bmp.isRecycled()) {
+                        bmp.recycle();
+                    }
+                }
+            });
         }
 
         @Override

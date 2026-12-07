@@ -20,6 +20,7 @@ import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
 import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.newtube.mobile.gmie.TasteLearningEngine;
 import com.newtube.mobile.ui.common.Motion;
 
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -39,12 +40,49 @@ import java.util.concurrent.Executors;
  * songs too - opens in the music player instead of the video one.
  */
 public final class MeeTune {
-    private static final ExecutorService WORKER = Executors.newFixedThreadPool(3);
+    public static final String EXTRA_MUSIC_SESSION = "com.newtube.mobile.meetune.MUSIC_SESSION";
+    private static final String PREF_SESSION_ACTIVE = "music_session_active";
+    private static final String PREF_SESSION_VIDEO_ID = "session_video_id";
+    private static final String PREF_SESSION_TITLE = "session_title";
+    private static final String PREF_SESSION_AUTHOR = "session_author";
+    private static final String PREF_SESSION_ART = "session_art";
+    private static final String PREF_SESSION_PLAYLIST_ID = "session_playlist_id";
+
+    static final ExecutorService WORKER = Executors.newFixedThreadPool(4);
+    /** Serial executor for user mutations (like/subscribe/save) so rapid taps never reorder on the wire. */
+    private static final ExecutorService ACTION_SERIAL = Executors.newSingleThreadExecutor(r -> new Thread(r, "meetune-actions"));
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> LIKE_GEN = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Separate pool for Home fan-out subtasks (moods / personal shelves) so {@link #WORKER} never self-deadlocks. */
+    private static final ExecutorService BROWSE_WORKER = Executors.newFixedThreadPool(4);
     /** Songs MeeTune handed the player as its radio's next: music, even with no playlist in common. */
     private static final java.util.Set<String> RADIO_NEXT = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
-    static { // a song never lands in MeeTube's (YouTube's) History, only in MeeTune's own
-        com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateController.sOwnHistory = MeeTune::isMusic;
+    private static volatile @Nullable Context sAppContext;
+    private static volatile boolean sInitialized;
+    private static volatile boolean sMusicSessionActive;
+    private static volatile boolean sSessionPrefsLoaded;
+    private static volatile boolean sExternalVideoLaunch;
+    @Nullable
+    private static volatile String sSessionTitle;
+    @Nullable
+    private static volatile String sSessionAuthor;
+    @Nullable
+    private static volatile String sSessionArt;
+    @Nullable
+    private static volatile String sResolvedCoverId;
+    @Nullable
+    private static volatile android.graphics.Bitmap sResolvedCover;
+    private static final com.newtube.mobile.ui.signin.UniversalSessionManager.SessionListener SESSION_LISTENER =
+            (prev, next) -> notifyAccountChanged();
+    private static final List<Runnable> sAccountListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<Runnable> sSessionListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    static {
+        // Defer YouTube history suppression when History Sync is active on an OAuth2-only session so VideoStateController reports playback stats.
+        com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateController.sOwnHistory = video ->
+                isMusic(video) && (sAppContext == null || !historySync(sAppContext)
+                        || MusicApi.hasWebSession(sAppContext)
+                        || !com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance().isSigned());
         com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateController.sOwnVolume =
                 (context, video) -> isMusic(video) ? volume(context) : null; // issue #272
         // Automix analyzes the next song's opening before the blend: fetch it a minute ahead, not 20 s.
@@ -57,22 +95,46 @@ public final class MeeTune {
                 List<Video> radio = upNext(playing);
                 if (!radio.isEmpty()) next = radio.get(0);
             }
-            if (next != null && next.videoId != null) RADIO_NEXT.add(next.videoId); // it plays as a song too
+            if (next != null && next.videoId != null) {
+                RADIO_NEXT.add(next.videoId); // it plays as a song too
+                registerSessionTrack(sAppContext, next);
+                if (sAppContext != null && (usual == null || !usual.fromQueue)) {
+                    com.newtube.mobile.gmie.MusicEventTracker.instance(sAppContext).noteProvenance(
+                            next.videoId, com.newtube.mobile.gmie.GmieModels.Source.AUTOPLAY,
+                            null, playing != null ? playing.videoId : null);
+                }
+            }
             return next;
         };
     }
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** Square art of the songs MeeTune showed, by video id; the player's cover. */
-    private static final Map<String, String> ART = new HashMap<>();
+    private static final Map<String, String> ART = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<String, String>(128, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > 500;
+                }
+            });
     /** The songs MeeTune started or queued, by video id: the music player's menu (album, artist). */
-    private static final Map<String, MusicApi.Item> ITEMS = new HashMap<>();
+    private static final Map<String, MusicApi.Item> ITEMS = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<String, MusicApi.Item>(128, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, MusicApi.Item> eldest) {
+                    return size() > 500;
+                }
+            });
     /** A page the music player's menu asked for, opened when MeeTune is back on screen. */
     @Nullable
-    private static String sOpenOnReturn;
+    private static volatile String sOpenOnReturn;
     @Nullable
-    private static String sPlaylistId;
+    private static volatile String sOpenOnReturnTitle;
+    @Nullable
+    private static volatile String sOpenOnReturnArtist;
+    @Nullable
+    private static volatile String sPlaylistId;
     /** Songs put in the queue from MeeTune's menu (Play next, Add to queue): they play as MeeTune's too. */
-    private static final java.util.Set<String> QUEUED = new java.util.HashSet<>();
+    private static final java.util.Set<String> QUEUED = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     /**
      * Every song MeeTune played this run. sVideoId alone forgot the last song the moment the next
      * one started, so the last song was saved to MeeTube's History and set aside as MeeTube's video
@@ -91,6 +153,182 @@ public final class MeeTune {
     }
 
     private MeeTune() {
+    }
+
+    /** Registers the persistent universal session listener once at application startup. */
+    public static void init(Context context) {
+        if (context == null) return;
+        sAppContext = context.getApplicationContext();
+        restoreSessionFromPrefs(sAppContext);
+        com.newtube.mobile.ui.signin.UniversalSessionManager.instance(sAppContext).addListener(SESSION_LISTENER);
+        if (sInitialized) return;
+        sInitialized = true;
+    }
+
+    private static void restoreSessionFromPrefs(@Nullable Context context) {
+        if (sSessionPrefsLoaded || context == null) return;
+        sSessionPrefsLoaded = true;
+        SharedPreferences p = prefs(context);
+        if (!p.getBoolean(PREF_SESSION_ACTIVE, false)) return;
+        sMusicSessionActive = true;
+        String savedId = p.getString(PREF_SESSION_VIDEO_ID, null);
+        String savedPlaylistId = p.getString(PREF_SESSION_PLAYLIST_ID, null);
+        String savedArt = p.getString(PREF_SESSION_ART, null);
+        sSessionTitle = p.getString(PREF_SESSION_TITLE, null);
+        sSessionAuthor = p.getString(PREF_SESSION_AUTHOR, null);
+        sSessionArt = savedArt;
+        if (savedId != null) {
+            sVideoId = savedId;
+            SONGS.add(savedId);
+            if (savedArt != null && !savedArt.isEmpty()) ART.put(savedId, savedArt);
+        }
+        if (savedPlaylistId != null && !savedPlaylistId.isEmpty()) {
+            sPlaylistId = savedPlaylistId;
+        }
+    }
+
+    public static void addSessionListener(Runnable listener) {
+        if (listener != null && !sSessionListeners.contains(listener)) {
+            sSessionListeners.add(listener);
+        }
+    }
+
+    public static void removeSessionListener(Runnable listener) {
+        sSessionListeners.remove(listener);
+    }
+
+    private static void notifySessionChanged() {
+        MAIN.post(() -> {
+            for (Runnable listener : sSessionListeners) {
+                listener.run();
+            }
+        });
+    }
+
+    public static boolean isMusicSessionActive() {
+        restoreSessionFromPrefs(sAppContext);
+        return sMusicSessionActive;
+    }
+
+    public static void markExternalVideoLaunch() {
+        sExternalVideoLaunch = true;
+    }
+
+    public static boolean consumeExternalVideoLaunch() {
+        boolean pending = sExternalVideoLaunch;
+        sExternalVideoLaunch = false;
+        return pending;
+    }
+
+    public static void startMusicSession(@Nullable Context context, @Nullable Video video) {
+        sExternalVideoLaunch = false;
+        sMusicSessionActive = true;
+        sSessionPrefsLoaded = true;
+        registerSessionTrack(context, video);
+    }
+
+    public static void registerSessionTrack(@Nullable Context context, @Nullable Video video) {
+        Context app = context != null ? context.getApplicationContext() : sAppContext;
+        if (app != null && sAppContext == null) sAppContext = app;
+        sMusicSessionActive = true;
+        sSessionPrefsLoaded = true;
+        if (video != null && video.videoId != null) {
+            sVideoId = video.videoId;
+            SONGS.add(video.videoId);
+            RADIO_NEXT.add(video.videoId);
+            if (video.playlistId != null && !video.playlistId.isEmpty()) {
+                sPlaylistId = video.playlistId;
+            }
+            String artUrl = ART.get(video.videoId);
+            if (artUrl == null && video.cardImageUrl != null && !video.cardImageUrl.isEmpty()) {
+                artUrl = video.cardImageUrl;
+                ART.put(video.videoId, artUrl);
+            }
+            sSessionTitle = video.title;
+            sSessionAuthor = video.author;
+            sSessionArt = artUrl;
+        }
+        if (app != null) {
+            SharedPreferences.Editor ed = prefs(app).edit().putBoolean(PREF_SESSION_ACTIVE, true);
+            if (sVideoId != null) ed.putString(PREF_SESSION_VIDEO_ID, sVideoId);
+            if (sPlaylistId != null) ed.putString(PREF_SESSION_PLAYLIST_ID, sPlaylistId);
+            if (sSessionTitle != null) ed.putString(PREF_SESSION_TITLE, sSessionTitle);
+            if (sSessionAuthor != null) ed.putString(PREF_SESSION_AUTHOR, sSessionAuthor);
+            if (sSessionArt != null) ed.putString(PREF_SESSION_ART, sSessionArt);
+            ed.apply();
+        }
+        notifySessionChanged();
+    }
+
+    public static void pauseActiveMusic() {
+        androidx.media3.exoplayer.ExoPlayer player =
+                com.newtube.mobile.ui.playback.MiniPlayerBridge.getLivePlayer();
+        Video liveVideo = com.newtube.mobile.ui.playback.MiniPlayerBridge.getLiveVideo();
+        if (player != null && player.getPlayWhenReady()
+                && (isMusicSessionActive() || isMusic(liveVideo))) {
+            player.setPlayWhenReady(false);
+        }
+    }
+
+    public static void syncMiniArt(@Nullable String videoId, @Nullable android.graphics.Bitmap bmp,
+                                   @Nullable String artUrl) {
+        if (videoId == null) return;
+        if (artUrl != null && !artUrl.isEmpty()) {
+            ART.put(videoId, artUrl);
+            if (videoId.equals(sVideoId)) {
+                sSessionArt = artUrl;
+            }
+        }
+        if (bmp != null && !bmp.isRecycled()) {
+            sResolvedCoverId = videoId;
+            sResolvedCover = bmp;
+        } else if (!videoId.equals(sResolvedCoverId)) {
+            sResolvedCoverId = null;
+            sResolvedCover = null;
+        }
+        notifySessionChanged();
+    }
+
+    @Nullable
+    public static android.graphics.Bitmap getResolvedCover(@Nullable String videoId) {
+        if (videoId == null) return null;
+        android.graphics.Bitmap bmp = sResolvedCover;
+        return videoId.equals(sResolvedCoverId) && bmp != null && !bmp.isRecycled() ? bmp : null;
+    }
+
+    public static void clearMusicSession(@Nullable Context context) {
+        Context app = context != null ? context.getApplicationContext() : sAppContext;
+        sMusicSessionActive = false;
+        sSessionPrefsLoaded = true;
+        sExternalVideoLaunch = false;
+        sVideoId = null;
+        sPlaylistId = null;
+        sSessionTitle = null;
+        sSessionAuthor = null;
+        sSessionArt = null;
+        sResolvedCoverId = null;
+        sResolvedCover = null;
+        if (app != null) {
+            prefs(app).edit()
+                    .putBoolean(PREF_SESSION_ACTIVE, false)
+                    .remove(PREF_SESSION_VIDEO_ID)
+                    .remove(PREF_SESSION_TITLE)
+                    .remove(PREF_SESSION_AUTHOR)
+                    .remove(PREF_SESSION_ART)
+                    .remove(PREF_SESSION_PLAYLIST_ID)
+                    .apply();
+        }
+        notifySessionChanged();
+    }
+
+    public static void addAccountListener(Runnable listener) {
+        if (!sAccountListeners.contains(listener)) {
+            sAccountListeners.add(listener);
+        }
+    }
+
+    public static void removeAccountListener(Runnable listener) {
+        sAccountListeners.remove(listener);
     }
 
     /** MeeTube to MeeTune: MeeTube blurs and dims away, MeeTune comes in out of the blur. */
@@ -177,31 +415,53 @@ public final class MeeTune {
     private static List<MeeTuneAdapter.Row> sHome;
     private static long sHomeAt;
     private static String sHomeAccount = "";
+    private static long sHomeTasteGen = -1L;
+    private static volatile boolean sForceHomePersonalize;
     private static boolean sHomeLoading;
     private static final List<Runnable> sHomeWaiting = new ArrayList<>();
 
-    /** The account Home is for: the web sign-in's slot, or "" signed out (or without an account). */
+    /** Cache key identifying the active Web session and/or OAuth2 account, or "" when signed out. */
+    public static String accountKey(Context context) {
+        return account(context);
+    }
+
     static String account(Context context) {
-        return signedIn(context)
-                ? String.valueOf(com.newtube.mobile.ui.signin.WebSignInState.selectedSlot(context)) : "";
+        com.newtube.mobile.ui.signin.UniversalSessionManager.SessionSnapshot snap =
+                com.newtube.mobile.ui.signin.UniversalSessionManager.instance(context).getSnapshot();
+        return snap.isSignedIn() ? snap.canonicalIdentity : "";
     }
 
     private static volatile int sAccountGen;
 
-    /** Called when GuTube's You-tab Web account signs in, switches, or signs out. */
+    /** Called when either main GuTube's OAuth2 account or the Web session signs in, switches, or signs out. */
     public static void notifyAccountChanged() {
         sAccountGen++;
         sHome = null;
+        sHomeAccount = "";
         sHomeLoading = false;
+        sHomeWaiting.clear();
+        sLastRemembered = null;
+        LIKED.clear();
+        MeeTuneAccountBridge.clearCache();
+        AdaptiveSkeletonEngine.clearPageCache();
+        if (sAppContext != null) {
+            com.newtube.mobile.gmie.PersonalizedFeedRepository.instance(sAppContext).invalidateCache();
+        }
+        for (Runnable listener : sAccountListeners) {
+            MAIN.post(listener);
+        }
     }
 
     static int accountGeneration() {
-        return sAccountGen;
+        return sAppContext != null
+                ? (int) com.newtube.mobile.ui.signin.UniversalSessionManager.instance(sAppContext).getSessionGeneration()
+                : sAccountGen;
     }
 
-    /** MeeTune always shares GuTube's selected You-tab Web account. */
+    /** True when either a YouTube Music Web session or main GuTube's OAuth2 account is signed in. */
     static boolean signedIn(Context context) {
-        return com.newtube.mobile.ui.signin.WebSignInState.isSignedIn(context);
+        return MusicApi.hasWebSession(context)
+                || com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance().isSigned();
     }
 
     /** Universal sign-in: separate per-tab signed-out mode is disabled. */
@@ -219,27 +479,68 @@ public final class MeeTune {
      */
     public static void prefetch(Context context) {
         Context app = context.getApplicationContext();
-        String account = account(app);
+        com.newtube.mobile.ui.signin.UniversalSessionManager sessionManager =
+                com.newtube.mobile.ui.signin.UniversalSessionManager.instance(app);
+        final long reqSessionGen = sessionManager.getSessionGeneration();
+        final String account = account(app);
+        long tasteGen = TasteLearningEngine.instance(app).getTasteGeneration();
         boolean fresh = sHome != null && account.equals(sHomeAccount)
+                && sHomeTasteGen == tasteGen
                 && System.currentTimeMillis() - sHomeAt < HOME_FRESH_MS;
-        if (sHomeLoading || fresh) return;
+        if (sHomeLoading || fresh) {
+            if (sHomeLoading) {
+                com.newtube.mobile.gmie.GmieDiagnosticsRepository.instance().incrementDeduplicatedRequest();
+                com.newtube.mobile.gmie.GmieObservability.emit(
+                        com.newtube.mobile.gmie.GmieDiagnosticEvent.Category.CACHE,
+                        "REQUEST_DEDUPLICATED", "HOME", null, "account=" + account, 0L,
+                        com.newtube.mobile.gmie.GmieDiagnosticEvent.Outcome.SKIPPED,
+                        "Home prefetch already in flight", null);
+            } else {
+                com.newtube.mobile.gmie.GmieDiagnosticsRepository.instance().incrementCacheHit();
+                com.newtube.mobile.gmie.GmieObservability.emit(
+                        com.newtube.mobile.gmie.GmieDiagnosticEvent.Category.CACHE,
+                        "CACHE_HIT", "HOME", null, "tasteGen=" + tasteGen, 0L,
+                        com.newtube.mobile.gmie.GmieDiagnosticEvent.Outcome.SUCCESS,
+                        "MeeTune Home cache fresh", null);
+            }
+            return;
+        }
         sHomeLoading = true;
+        boolean forcePersonalize = sForceHomePersonalize;
+        sForceHomePersonalize = false;
         WORKER.execute(() -> {
             List<MeeTuneAdapter.Row> rows = null;
             MusicApi.HomePage[] first = {null};
             try {
-                rows = MeeTuneAdapter.rows(home(app, first), false, true);
+                rows = MeeTuneAdapter.rows(home(app, first, forcePersonalize), false, true);
             } catch (Exception ignored) {
                 // the page shows its retry
             }
             List<MeeTuneAdapter.Row> loaded = rows;
             MAIN.post(() -> {
                 sHomeLoading = false;
+                if (reqSessionGen != sessionManager.getSessionGeneration() || !account.equals(account(app))) {
+                    com.newtube.mobile.gmie.GmieObservability.emit(
+                            com.newtube.mobile.gmie.GmieDiagnosticEvent.Category.CACHE,
+                            "OBSOLETE_RESPONSE_IGNORED", "HOME", null, "reqGen=" + reqSessionGen, 0L,
+                            com.newtube.mobile.gmie.GmieDiagnosticEvent.Outcome.SKIPPED,
+                            "Discarded stale Home prefetch after session transition", null);
+                    sHomeWaiting.clear();
+                    return;
+                }
                 if (loaded != null) {
                     sHome = loaded;
                     sHomeAt = System.currentTimeMillis();
                     sHomeAccount = account;
-                    sHomeChips = first[0].chips;
+                    sHomeTasteGen = tasteGen;
+                    sHomeChips = movePodcastsChipToEnd(first[0].chips);
+                    AdaptiveSkeletonEngine.putCachedEntry(account, "HOME", "__ALL__", "", loaded, tasteGen);
+                    com.newtube.mobile.gmie.GmieObservability.emit(
+                            com.newtube.mobile.gmie.GmieDiagnosticEvent.Category.CACHE,
+                            "CACHE_REFRESH_COMPLETED", "HOME", null, "rows=" + loaded.size() + ",tasteGen=" + tasteGen, 0L,
+                            com.newtube.mobile.gmie.GmieDiagnosticEvent.Outcome.SUCCESS,
+                            "Refreshed MeeTune Home cache", null);
+                    prefetchLikelyMoodChips(app, account, tasteGen, reqSessionGen, sHomeChips);
                 }
                 List<Runnable> waiting = new ArrayList<>(sHomeWaiting);
                 sHomeWaiting.clear();
@@ -249,8 +550,49 @@ public final class MeeTune {
         });
     }
 
-    /** Home's top chips (Podcasts, Relax, Feel good...), from the last Home loaded. */
+    static boolean isHomeTasteStale(Context context) {
+        if (sHome == null) return false;
+        Context app = context.getApplicationContext();
+        String account = account(app);
+        long tasteGen = TasteLearningEngine.instance(app).getTasteGeneration();
+        return !account.equals(sHomeAccount) || sHomeTasteGen != tasteGen;
+    }
+
+    static void invalidateHomeCache() {
+        sHome = null;
+    }
+
+    /** Home's top chips (Feel good, Relax, ..., Podcasts last), from the last Home loaded. */
     static List<MusicApi.Item> sHomeChips = new ArrayList<>();
+
+    @Nullable
+    static List<MeeTuneAdapter.Row> peekHome() {
+        return sHome;
+    }
+
+    private static List<MusicApi.Item> movePodcastsChipToEnd(@Nullable List<MusicApi.Item> chips) {
+        if (chips == null || chips.isEmpty()) return new ArrayList<>();
+        List<MusicApi.Item> reordered = new ArrayList<>(chips.size());
+        List<MusicApi.Item> podcasts = new ArrayList<>();
+        for (MusicApi.Item chip : chips) {
+            if (chip == null) continue;
+            if (isPodcastChip(chip)) {
+                podcasts.add(chip);
+            } else {
+                reordered.add(chip);
+            }
+        }
+        reordered.addAll(podcasts);
+        return reordered;
+    }
+
+    static boolean isPodcastChip(@Nullable MusicApi.Item chip) {
+        if (chip == null) return false;
+        if (chip.title != null && "podcasts".equalsIgnoreCase(chip.title.trim())) return true;
+        String id = chip.browseId != null ? chip.browseId.toLowerCase(java.util.Locale.ROOT) : "";
+        String params = chip.params != null ? chip.params.toLowerCase(java.util.Locale.ROOT) : "";
+        return id.contains("podcast") || params.contains("podcast");
+    }
     /** MeeTune's screen, handed Home's later shelves as they land (it adds them under the ones shown). */
     @Nullable
     static java.util.function.Consumer<List<MeeTuneAdapter.Row>> sHomeMore;
@@ -270,7 +612,10 @@ public final class MeeTune {
                 List<MeeTuneAdapter.Row> rows;
                 try {
                     MusicApi.HomePage page = MusicApi.home(app, null, next);
-                    shuffle(page.shelves);
+                    MusicApi.filterMusicOnlyShelves(page.shelves, true);
+                    if (!MeeTunePersonalization.personalizeMoreShelves(app, page.shelves)) {
+                        shuffle(page.shelves);
+                    }
                     rows = MeeTuneAdapter.rows(page.shelves, false, false);
                     next = page.next;
                 } catch (Exception e) {
@@ -299,9 +644,14 @@ public final class MeeTune {
      * {@code force}: a retry or an account switch, never the copy.
      */
     static void home(Activity owner, boolean force, java.util.function.Consumer<List<MeeTuneAdapter.Row>> then) {
-        String account = account(owner);
-        if (force) {
+        com.newtube.mobile.ui.signin.UniversalSessionManager sessionManager =
+                com.newtube.mobile.ui.signin.UniversalSessionManager.instance(owner);
+        final long reqSessionGen = sessionManager.getSessionGeneration();
+        final String account = account(owner);
+        boolean staleTaste = isHomeTasteStale(owner);
+        if (force || staleTaste) {
             sHome = null;
+            if (force) sForceHomePersonalize = true;
         } else if (sHome != null && account.equals(sHomeAccount)) {
             then.accept(sHome);
             prefetch(owner); // nothing while it's fresh
@@ -310,18 +660,23 @@ public final class MeeTune {
         prefetch(owner);
         sHomeWaiting.add(() -> {
             if (owner.isFinishing() || owner.isDestroyed()) return;
-            if (sHome != null && !account.equals(sHomeAccount)) {
-                home(owner, true, then); // a load for the account before the switch landed
+            if (reqSessionGen != sessionManager.getSessionGeneration()
+                    || !account.equals(account(owner))
+                    || (sHome != null && !account.equals(sHomeAccount))) {
+                home(owner, true, then); // session changed while load was in flight
                 return;
             }
             then.accept(sHome);
         });
     }
 
-    /** YouTube Music's Home, then a "Find Your Mood" row from its moods page, both asked at once. */
-    private static List<MusicApi.Shelf> home(Context context, MusicApi.HomePage[] first) throws Exception {
+    /** YouTube Music's Home, then a "Find Your Mood" row from its moods page, plus OAuth2 personal shelves when needed. */
+    private static List<MusicApi.Shelf> home(Context context, MusicApi.HomePage[] first, boolean force) throws Exception {
         java.util.concurrent.Future<List<MusicApi.Shelf>> moods =
-                WORKER.submit(() -> MusicApi.browse(context, "FEmusic_moods_and_genres", null));
+                BROWSE_WORKER.submit(() -> MusicApi.browse(context, "FEmusic_moods_and_genres", null));
+        java.util.concurrent.Future<List<MusicApi.Shelf>> personal =
+                !MusicApi.hasWebSession(context) && com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance().isSigned()
+                        ? BROWSE_WORKER.submit(() -> MeeTuneAccountBridge.homePersonalShelves(context)) : null;
         first[0] = MusicApi.home(context, null, null);
         List<MusicApi.Shelf> shelves = first[0].shelves;
         try {
@@ -337,20 +692,106 @@ public final class MeeTune {
         } catch (Exception ignored) {
             // Home stands without its moods row.
         }
-        shuffle(shelves);
+        if (personal != null) {
+            try {
+                List<MusicApi.Shelf> accountShelves = personal.get(8, java.util.concurrent.TimeUnit.SECONDS);
+                if (accountShelves != null && !accountShelves.isEmpty()) {
+                    shelves.addAll(0, accountShelves);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        MusicApi.filterMusicOnlyShelves(shelves, true);
+        if (!MeeTunePersonalization.personalizeHome(context, shelves, force)) {
+            shuffle(shelves);
+        }
         return shelves;
+    }
+
+    private static final int MAX_PREFETCH_MOODS = 2;
+    private static final java.util.Set<String> sPrefetchInFlight =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private static final java.util.concurrent.ExecutorService PREFETCH_WORKER =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "gmie-mood-prefetch");
+                t.setDaemon(true);
+                t.setPriority(Thread.NORM_PRIORITY - 2);
+                return t;
+            });
+
+    static void prefetchLikelyMoodChips(
+            Context app,
+            String accountKey,
+            long tasteGen,
+            long reqSessionGen,
+            @Nullable List<MusicApi.Item> chips) {
+        if (chips == null || chips.isEmpty()) return;
+        List<MusicApi.Item> targets = new ArrayList<>(MAX_PREFETCH_MOODS);
+        for (MusicApi.Item chip : chips) {
+            if (targets.size() >= MAX_PREFETCH_MOODS) break;
+            if (chip == null || chip.params == null || isPodcastChip(chip) || AdaptiveDiscoveryChips.isAdaptiveChip(chip)) {
+                continue;
+            }
+            String chipKey = AdaptiveSkeletonEngine.keyForChip(chip);
+            AdaptiveSkeletonEngine.CacheEntry existing =
+                    AdaptiveSkeletonEngine.getCachedEntry(accountKey, "HOME", chipKey, "");
+            if (AdaptiveSkeletonEngine.isEntryFresh(existing, tasteGen, 180_000L)) continue;
+            targets.add(chip);
+        }
+        if (targets.isEmpty()) return;
+        PREFETCH_WORKER.execute(() -> {
+            for (MusicApi.Item chip : targets) {
+                String chipKey = AdaptiveSkeletonEngine.keyForChip(chip);
+                String lockKey = accountKey + "|" + chipKey;
+                if (!sPrefetchInFlight.add(lockKey)) continue;
+                try {
+                    List<MeeTuneAdapter.Row> rows = homeChip(app, chip.title, chip.params);
+                    if (rows != null && !rows.isEmpty()
+                            && reqSessionGen == com.newtube.mobile.ui.signin.UniversalSessionManager
+                                    .instance(app).getSessionGeneration()
+                            && accountKey.equals(account(app))) {
+                        AdaptiveSkeletonEngine.putCachedEntry(
+                                accountKey, "HOME", chipKey, "", rows,
+                                TasteLearningEngine.instance(app).getTasteGeneration());
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    sPrefetchInFlight.remove(lockKey);
+                }
+            }
+        });
+    }
+
+    /** Adaptive discovery chip backed by real catalog search + mood/taste personalization. */
+    static List<MeeTuneAdapter.Row> adaptiveChip(Context context, @Nullable String chipTitle, String query) throws Exception {
+        List<MusicApi.Shelf> shelves = MusicApi.search(context, query, MusicApi.FILTERS[1]);
+        MusicApi.filterMusicOnlyShelves(shelves, true);
+        if (!MeeTunePersonalization.personalizeChipShelves(context, chipTitle, shelves)) {
+            shuffle(shelves);
+        }
+        return MeeTuneAdapter.rows(shelves, false, true);
     }
 
     /** Home filtered by one of its top chips: its first pages, all at once (a chip's Home is short). */
     static List<MeeTuneAdapter.Row> homeChip(Context context, String params) throws Exception {
-        MusicApi.HomePage page = MusicApi.home(context, params, null);
+        return homeChip(context, null, params);
+    }
+
+    static List<MeeTuneAdapter.Row> homeChip(Context context, @Nullable String chipTitle, String params) throws Exception {
+        MusicApi.HomePage page = MusicApi.home(context, params, null, true);
         List<MusicApi.Shelf> shelves = new ArrayList<>(page.shelves);
         for (int i = 0; i < 2 && page.next != null; i++) { // ponytail: 2 more pages up front, no paging on scroll
-            page = MusicApi.home(context, null, page.next);
+            page = MusicApi.home(context, null, page.next, true);
             shelves.addAll(page.shelves);
         }
-        shuffle(shelves);
-        return MeeTuneAdapter.rows(shelves, false, true);
+        if (!MeeTunePersonalization.personalizeChipShelves(context, chipTitle, shelves)) {
+            shuffle(shelves);
+        }
+        List<MeeTuneAdapter.Row> out = MeeTuneAdapter.rows(shelves, false, true);
+        if (com.liskovsoft.smartyoutubetv2.tv.BuildConfig.DEBUG) {
+            android.util.Log.d("MeeTune_Mood", "homeChip(" + chipTitle + ") shelves=" + shelves.size() + " rows=" + out.size());
+        }
+        return out;
     }
 
     static <T> void run(Activity owner, Task<T> task, Result<T> result) {
@@ -372,13 +813,19 @@ public final class MeeTune {
 
     static void play(Context context, MusicApi.Item item) {
         if (item.videoId == null) return;
+        com.newtube.mobile.ui.browse.HomePreview.muteActivePreview();
         ITEMS.put(item.videoId, item);
         if (item.art != null) ART.put(item.videoId, item.art);
+        if (!item.videoId.equals(sResolvedCoverId)) {
+            sResolvedCoverId = null;
+            sResolvedCover = null;
+        }
         Video video = video(item);
         offline(context, video);
         sPlaylistId = video.playlistId;
         sVideoId = item.videoId;
         SONGS.add(item.videoId);
+        startMusicSession(context, video);
         PlaybackPresenter.instance(context).openVideo(video);
     }
 
@@ -391,6 +838,11 @@ public final class MeeTune {
         offline(context, video);
         video.fromQueue = true;
         QUEUED.add(item.videoId);
+        com.newtube.mobile.gmie.MusicEventTracker.instance(context).noteProvenance(
+                item.videoId, com.newtube.mobile.gmie.GmieModels.Source.QUEUE, null, null);
+        if (isMusicSessionActive()) {
+            notifySessionChanged();
+        }
         com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist playlist =
                 com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist.instance();
         if (next) playlist.next(video); else playlist.add(video);
@@ -410,9 +862,9 @@ public final class MeeTune {
     }
 
     /** Songs already met in a YouTube Music queue fetched for the player (their art and links are known). */
-    private static final java.util.Set<String> RADIO = new java.util.HashSet<>();
+    private static final java.util.Set<String> RADIO = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     /** The last queue fetched, in order. */
-    private static final List<String> sBatch = new java.util.ArrayList<>();
+    private static final List<String> sBatch = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
     /** Songs played lately (newest last): never picked as next again, so a radio can't bounce A, B, A, B. */
     private static final java.util.LinkedHashSet<String> PLAYED = new java.util.LinkedHashSet<>();
 
@@ -437,12 +889,16 @@ public final class MeeTune {
     public static List<Video> upNext(@Nullable Video current) {
         List<Video> out = new java.util.ArrayList<>();
         if (!isMusic(current)) return out;
-        int at = sBatch.indexOf(current.videoId);
-        if (at < 0) return out;
+        List<String> snapshot;
+        synchronized (sBatch) {
+            int at = sBatch.indexOf(current.videoId);
+            if (at < 0) return out;
+            snapshot = new java.util.ArrayList<>(sBatch.subList(at + 1, sBatch.size()));
+        }
         MusicApi.Item playing = ITEMS.get(current.videoId);
         String last = playing != null ? playing.title : current.title;
-        for (int i = at + 1; i < sBatch.size(); i++) {
-            MusicApi.Item item = ITEMS.get(sBatch.get(i));
+        for (String id : snapshot) {
+            MusicApi.Item item = ITEMS.get(id);
             if (item == null || item.videoId == null || (last != null && last.equals(item.title))
                     || wasPlayed(item.videoId)) continue;
             last = item.title;
@@ -458,19 +914,23 @@ public final class MeeTune {
 
     /** The queue page's drag: the AutoPlay songs {@code videoIds} take their old places in this new order. */
     public static void reorderUpNext(List<String> videoIds) {
-        int[] slots = new int[videoIds.size()];
-        for (int i = 0; i < slots.length; i++) {
-            slots[i] = sBatch.indexOf(videoIds.get(i));
-            if (slots[i] < 0) return; // a new batch came in meanwhile
+        synchronized (sBatch) {
+            int[] slots = new int[videoIds.size()];
+            for (int i = 0; i < slots.length; i++) {
+                slots[i] = sBatch.indexOf(videoIds.get(i));
+                if (slots[i] < 0) return; // a new batch came in meanwhile
+            }
+            java.util.Arrays.sort(slots);
+            for (int i = 0; i < slots.length; i++) sBatch.set(slots[i], videoIds.get(i));
         }
-        java.util.Arrays.sort(slots);
-        for (int i = 0; i < slots.length; i++) sBatch.set(slots[i], videoIds.get(i));
     }
 
     /** Not in the last queue, or among its last three: time to ask for the songs after it. */
     private static boolean lastOfBatch(String id) {
-        int at = sBatch.indexOf(id);
-        return at < 0 || at >= sBatch.size() - 3;
+        synchronized (sBatch) {
+            int at = sBatch.indexOf(id);
+            return at < 0 || at >= sBatch.size() - 3;
+        }
     }
 
     /**
@@ -490,25 +950,33 @@ public final class MeeTune {
         boolean refill = lastOfBatch(id) || upNext(video).isEmpty(); // or all that is left has played
         if (knowsSong && RADIO.contains(id) && !refill) return;
         String playlistId = video.playlistId;
-        run(activity, () -> MusicApi.radio(activity, id, playlistId), (queue, error) -> {
+        run(activity, () -> {
+            List<MusicApi.Item> queue = MusicApi.radio(activity, id, playlistId);
+            if (refill && queue != null) {
+                MeeTunePersonalization.personalizeRadioQueue(activity, id, queue);
+            }
+            return queue;
+        }, (queue, error) -> {
             if (queue == null || queue.isEmpty()) return;
             MusicApi.Item found = null;
-            if (refill) sBatch.clear();
-            for (MusicApi.Item song : queue) {
-                RADIO.add(song.videoId);
-                if (refill) sBatch.add(song.videoId);
-                if (song.videoId.equals(id)) {
-                    if (found == null) found = song;
-                    continue;
+            synchronized (sBatch) {
+                if (refill) sBatch.clear();
+                for (MusicApi.Item song : queue) {
+                    RADIO.add(song.videoId);
+                    if (refill) sBatch.add(song.videoId);
+                    if (song.videoId.equals(id)) {
+                        if (found == null) found = song;
+                        continue;
+                    }
+                    if (!ITEMS.containsKey(song.videoId)) ITEMS.put(song.videoId, song);
+                    if (song.art != null && !ART.containsKey(song.videoId)) ART.put(song.videoId, song.art);
                 }
-                if (!ITEMS.containsKey(song.videoId)) ITEMS.put(song.videoId, song);
-                if (song.art != null && !ART.containsKey(song.videoId)) ART.put(song.videoId, song.art);
             }
             // The next songs' covers onto the phone now: a skip, however quick, finds its cover there.
             int ahead = 0;
             for (Video next : upNext(video)) {
                 if (ahead++ == 6) break;
-                com.bumptech.glide.Glide.with(activity.getApplicationContext()).downloadOnly().load(art(next)).preload();
+                com.bumptech.glide.Glide.with(activity.getApplicationContext()).downloadOnly().load(artHighRes(next)).preload();
             }
             if (found == null) return;
             MusicApi.Item item = ITEMS.get(id);
@@ -522,6 +990,14 @@ public final class MeeTune {
             }
             if (item.artistId == null) item.artistId = found.artistId;
             if (item.artist == null) item.artist = found.artist;
+            if (item.durationMs <= 0 && found.durationMs > 0) item.durationMs = found.durationMs;
+            if (item.duration == null && found.duration != null) item.duration = found.duration;
+            com.newtube.mobile.gmie.GmieModels.TrackSnapshot enriched = trackSnapshot(item, video);
+            com.newtube.mobile.gmie.MusicEventTracker.instance(activity).updateTrackMetadata(enriched);
+            if (activity instanceof com.newtube.mobile.ui.playback.MobilePlaybackActivity) {
+                ((com.newtube.mobile.ui.playback.MobilePlaybackActivity) activity)
+                        .notifyGmieMetadataEnriched(enriched);
+            }
         });
     }
 
@@ -531,7 +1007,7 @@ public final class MeeTune {
         QUEUED.remove(item.videoId);
         RADIO_NEXT.remove(item.videoId);
         SONGS.remove(item.videoId);
-        if (item.videoId.equals(sVideoId)) sVideoId = null;
+        clearMusicSession(context);
         Video video = Video.from(item.videoId);
         video.title = item.title;
         video.author = artist(item.subtitle);
@@ -588,8 +1064,18 @@ public final class MeeTune {
         int percent = Math.max(0, download.progressPercent());
         boolean moving = download.state == com.newtube.mobile.downloads.DownloadItem.STATE_DOWNLOADING
                 && download.bytesPerSec >= 1f;
-        String state = download.isFailed() ? context.getString(R.string.meetune_download_failed)
-                : !coming ? null : context.getString(R.string.meetune_downloading, percent);
+        String state;
+        if (download.isFailed()) {
+            state = context.getString(R.string.meetune_download_failed);
+        } else if (download.state == com.newtube.mobile.downloads.DownloadItem.STATE_PAUSED) {
+            state = context.getString(R.string.mobile_download_badge_paused) + " • " + percent + "%";
+        } else if (download.state == com.newtube.mobile.downloads.DownloadItem.STATE_QUEUED) {
+            state = context.getString(R.string.mobile_download_badge_queued);
+        } else if (coming) {
+            state = context.getString(R.string.meetune_downloading, percent);
+        } else {
+            state = null;
+        }
         long left = moving ? download.secondsLeft() : -1;
         if (left >= 0) {
             state += " • " + context.getString(R.string.mobile_download_time_left,
@@ -637,7 +1123,7 @@ public final class MeeTune {
     @Nullable
     static Runnable sHistoryChanged;
     @Nullable
-    private static String sLastRemembered;
+    private static volatile String sLastRemembered;
 
     public static void remember(Context context, Video video) {
         if (video == null || video.videoId == null || video.videoId.equals(sLastRemembered)) return;
@@ -651,7 +1137,7 @@ public final class MeeTune {
         if (videoId.equals(sLastRemembered)) return;
         sLastRemembered = videoId;
         // Issue #340: YouTube Music's History is the account's YouTube History, so Settings' "Don't save" stops it too.
-        if (syncingHistory(context) && com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData.instance(context).isHistorySaved()) { // as music.youtube.com does
+        if (webSyncingHistory(context) && com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData.instance(context).isHistorySaved()) { // WEB_REMIX cookies path; OAuth2 path handled by VideoStateController
             Context app = context.getApplicationContext();
             WORKER.execute(() -> {
                 try {
@@ -712,16 +1198,81 @@ public final class MeeTune {
         return item;
     }
 
+    /** Builds a metadata snapshot from known MeeTune item state and optional Video without inventing fields. */
+    public static com.newtube.mobile.gmie.GmieModels.TrackSnapshot trackSnapshot(@Nullable Video video) {
+        if (video == null || video.videoId == null) {
+            return new com.newtube.mobile.gmie.GmieModels.TrackSnapshot(
+                    null, null, null, null, null, null, 0L, null, null);
+        }
+        return trackSnapshot(ITEMS.get(video.videoId), video);
+    }
+
+    public static com.newtube.mobile.gmie.GmieModels.TrackSnapshot trackSnapshot(
+            @Nullable MusicApi.Item known, @Nullable Video video) {
+        String trackId = known != null && known.videoId != null ? known.videoId
+                : (video != null ? video.videoId : null);
+        String title = known != null && known.title != null ? known.title
+                : (video != null ? video.getTitle() : null);
+        String artistId = known != null ? known.artistId : null;
+        String artistName = null;
+        if (known != null) {
+            artistName = known.artist != null ? known.artist : artist(known.subtitle);
+        }
+        if (artistName == null && video != null) {
+            artistName = video.getAuthor();
+        }
+        String albumId = known != null ? known.albumId : null;
+        String albumName = known != null ? known.album : null;
+        long durationMs = known != null ? known.durationMs : 0L;
+        if (durationMs <= 0L && known != null && known.duration != null) {
+            durationMs = MusicApi.parseDurationMs(known.duration);
+        }
+        String mvt = known != null ? known.musicVideoType : null;
+        String artUrl = known != null && known.art != null ? known.art
+                : (trackId != null ? ART.get(trackId) : null);
+        if (artUrl == null && video != null) {
+            artUrl = video.cardImageUrl;
+        }
+        return new com.newtube.mobile.gmie.GmieModels.TrackSnapshot(
+                trackId, title, artistId, artistName, albumId, albumName, durationMs, mvt, artUrl);
+    }
+
+    public static com.newtube.mobile.gmie.GmieModels.TrackSnapshot trackSnapshot(
+            @Nullable String videoId, @Nullable String title, @Nullable String artist, @Nullable String artUrl) {
+        MusicApi.Item known = videoId != null ? ITEMS.get(videoId) : null;
+        if (known != null) {
+            com.newtube.mobile.gmie.GmieModels.TrackSnapshot base = trackSnapshot(known, null);
+            String resolvedTitle = base.title != null ? base.title : com.newtube.mobile.gmie.GmieModels.emptyToNull(title);
+            String resolvedArtist = base.artistName != null ? base.artistName : com.newtube.mobile.gmie.GmieModels.emptyToNull(artist);
+            String resolvedArt = base.artUrl != null ? base.artUrl : com.newtube.mobile.gmie.GmieModels.emptyToNull(artUrl);
+            return new com.newtube.mobile.gmie.GmieModels.TrackSnapshot(
+                    base.trackId, resolvedTitle, base.artistId, resolvedArtist,
+                    base.albumId, base.albumName, base.durationMs, base.musicVideoType, resolvedArt);
+        }
+        return new com.newtube.mobile.gmie.GmieModels.TrackSnapshot(
+                videoId, com.newtube.mobile.gmie.GmieModels.emptyToNull(title), null,
+                com.newtube.mobile.gmie.GmieModels.emptyToNull(artist), null, null, 0L, null,
+                com.newtube.mobile.gmie.GmieModels.emptyToNull(artUrl));
+    }
+
+    /** Returns the known album name for {@code video}, or null if unavailable. */
+    @Nullable
+    public static String albumName(@Nullable Video video) {
+        if (video == null || video.videoId == null) return null;
+        MusicApi.Item known = ITEMS.get(video.videoId);
+        return known != null && !android.text.TextUtils.isEmpty(known.album) ? known.album : null;
+    }
+
     /** Not a browse id: the music player's Equalizer row, MeeTune's Equalizer page on return. */
     static final String EQUALIZER = "meetune:equalizer";
 
     /** Songs liked from the music player this run (YouTube Music's like, not MeeTube's video like). */
-    private static final java.util.Set<String> LIKED = new java.util.HashSet<>();
+    private static final java.util.Set<String> LIKED = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
-    /** The song just opened: whether this account already likes it on YouTube Music. */
+    /** The song just opened: whether this account already likes it on YouTube Music or YouTube. */
     public static void checkLike(Activity a, @Nullable String videoId, Runnable changed) {
-        if (videoId == null || !MusicApi.signedIn(a)) return;
-        run(a, () -> MusicApi.liked(a, videoId), (liked, error) -> {
+        if (videoId == null || !signedIn(a)) return;
+        run(a, () -> MeeTuneAccountBridge.isLiked(a, videoId), (liked, error) -> {
             if (liked == null) return;
             if (liked) LIKED.add(videoId); else LIKED.remove(videoId);
             changed.run();
@@ -732,27 +1283,76 @@ public final class MeeTune {
         return videoId != null && LIKED.contains(videoId);
     }
 
-    /** The music player's heart: likes the song on YouTube Music, or takes the like back. */
+    /** Runs {@code task} sequentially on {@link #ACTION_SERIAL} and delivers to {@code result} while {@code a} is alive. */
+    static <T> void runSerialized(Activity a, Task<T> task, Result<T> result) {
+        ACTION_SERIAL.execute(() -> {
+            try {
+                T value = task.run();
+                MAIN.post(() -> {
+                    if (!a.isFinishing() && !a.isDestroyed()) result.done(value, null);
+                });
+            } catch (Exception e) {
+                MAIN.post(() -> {
+                    if (!a.isFinishing() && !a.isDestroyed()) result.done(null, e);
+                });
+            }
+        });
+    }
+
+    /** Releases cached MeeTune browse responses under memory pressure. */
+    public static void trimMemory() {
+        MusicApi.trimMemory();
+    }
+
+    /** Keeps {@link #LIKED} and OAuth2 cache in sync when a song is rated from a menu or Video Player. */
+    public static void syncLikedFromMenu(@Nullable String videoId, boolean liked) {
+        if (videoId == null) return;
+        if (liked) LIKED.add(videoId); else LIKED.remove(videoId);
+        MeeTuneAccountBridge.invalidateLikeCache(videoId);
+    }
+
+    /** The music player's heart: likes the song on YouTube Music / YouTube, or takes the like back. */
     public static void toggleLike(Activity a, @Nullable String videoId, Runnable changed) {
         if (videoId == null) return;
-        if (!MusicApi.signedIn(a)) {
+        if (!signedIn(a)) {
             com.newtube.mobile.ui.common.MobileSnackbar.show(a, R.string.meetune_rate_sign_in);
             return;
         }
+        final int gen = LIKE_GEN.merge(videoId, 1, Integer::sum);
         boolean like = !LIKED.contains(videoId);
         if (like) LIKED.add(videoId); else LIKED.remove(videoId);
         changed.run();
-        run(a, () -> MusicApi.rate(a, videoId, like ? "like" : "removelike"), (ok, error) -> {
-            if (ok == null) { // back as it was
-                if (like) LIKED.remove(videoId); else LIKED.add(videoId);
-                changed.run();
+        runSerialized(a, () -> MeeTuneAccountBridge.rate(a, videoId, like ? "like" : "removelike"), (ok, error) -> {
+            Integer latest = LIKE_GEN.get(videoId);
+            boolean isLatest = latest != null && latest == gen;
+            if (ok == null) {
+                if (isLatest) {
+                    if (like) LIKED.remove(videoId); else LIKED.add(videoId);
+                    changed.run();
+                }
+            } else if (like) {
+                Video live = com.newtube.mobile.ui.playback.MiniPlayerBridge.getLiveVideo();
+                com.newtube.mobile.gmie.MusicEventTracker.instance(a).recordRating(
+                        trackSnapshot(known(videoId), live != null && videoId.equals(live.videoId) ? live : null),
+                        true,
+                        com.newtube.mobile.gmie.GmieModels.Source.PLAYER);
+            } else {
+                com.newtube.mobile.gmie.MusicEventTracker.instance(a).notifyRatingCleared(videoId);
             }
-            com.newtube.mobile.ui.common.MobileSnackbar.show(a, ok == null ? R.string.meetune_rate_failed
-                    : like ? R.string.meetune_liked_done : R.string.meetune_unliked);
+            if (isLatest) {
+                com.newtube.mobile.ui.common.MobileSnackbar.show(a, ok == null ? R.string.meetune_rate_failed
+                        : like ? R.string.meetune_liked_done : R.string.meetune_unliked);
+            }
         });
     }
 
     static void openOnReturn(String browseId) {
+        openOnReturn(browseId, null, null);
+    }
+
+    static void openOnReturn(String browseId, @Nullable String title, @Nullable String artist) {
+        sOpenOnReturnTitle = title;
+        sOpenOnReturnArtist = artist;
         sOpenOnReturn = browseId;
     }
 
@@ -763,17 +1363,31 @@ public final class MeeTune {
         return browseId;
     }
 
+    @Nullable
+    static String takeOpenOnReturnTitle() {
+        String title = sOpenOnReturnTitle;
+        sOpenOnReturnTitle = null;
+        return title;
+    }
+
+    @Nullable
+    static String takeOpenOnReturnArtist() {
+        String artist = sOpenOnReturnArtist;
+        sOpenOnReturnArtist = null;
+        return artist;
+    }
+
     /** A song picked from the music player's Up next stays in the music look. */
     public static void keep(Video video) {
         if (video != null) {
-            sVideoId = video.videoId;
-            SONGS.add(video.videoId);
+            registerSessionTrack(sAppContext, video);
         }
     }
 
     /** True while {@code video} is a song MeeTune started (or its radio's next one). */
     public static boolean isMusic(@Nullable Video video) {
         if (video == null) return false;
+        restoreSessionFromPrefs(sAppContext);
         return SONGS.contains(video.videoId) || QUEUED.contains(video.videoId) || RADIO_NEXT.contains(video.videoId)
                 || (sVideoId != null && sVideoId.equals(video.videoId))
                 || (sPlaylistId != null && sPlaylistId.equals(video.playlistId));
@@ -783,6 +1397,64 @@ public final class MeeTune {
     public static String art(Video video) {
         String art = ART.get(video.videoId);
         return art != null ? art : "https://i.ytimg.com/vi/" + video.videoId + "/maxresdefault.jpg";
+    }
+
+    /** High-res full-screen player cover (=w1600-h1600-l90-rj for googleusercontent/ggpht; maxresdefault for ytimg). */
+    public static String artHighRes(@Nullable Video video) {
+        if (video == null || video.videoId == null) return "";
+        String art = artSourceUrl(video);
+        if (art == null) {
+            return "https://i.ytimg.com/vi/" + video.videoId + "/maxresdefault.jpg";
+        }
+        return highResArtUrl(art, video.videoId, 1600, true);
+    }
+
+    /** Secondary high-res fallback (=w1080-h1080 for Google artwork) if 1600px fails. */
+    public static String artHighResFallback(@Nullable Video video) {
+        if (video == null || video.videoId == null) return "";
+        String art = artSourceUrl(video);
+        if (art == null) {
+            return "https://i.ytimg.com/vi/" + video.videoId + "/sddefault.jpg";
+        }
+        return highResArtUrl(art, video.videoId, 1080, false);
+    }
+
+    /** Original unresized artwork URL recorded for {@code video}, or null. */
+    @Nullable
+    public static String artOriginal(@Nullable Video video) {
+        return video == null ? null : artSourceUrl(video);
+    }
+
+    @Nullable
+    private static String artSourceUrl(Video video) {
+        String art = ART.get(video.videoId);
+        if (art != null && !art.isEmpty()) return art;
+        String card = video.cardImageUrl;
+        if (card != null && !card.isEmpty() && isGoogleArtUrl(card)) return card;
+        return null;
+    }
+
+    public static boolean isGoogleArtUrl(@Nullable String url) {
+        if (url == null || url.isEmpty()) return false;
+        return url.contains("googleusercontent.com") || url.contains("yt3.ggpht.com")
+                || url.contains("ggpht.com") || url.matches(".*=(?:w\\d+-h\\d+|s\\d+).*");
+    }
+
+    private static String highResArtUrl(String url, String videoId, int px, boolean preferRj) {
+        if (isGoogleArtUrl(url)) {
+            String suffix = "=w" + px + "-h" + px + (preferRj ? "-l90-rj" : "");
+            if (url.matches(".*=w\\d+-h\\d+.*")) {
+                return url.replaceFirst("=w\\d+-h\\d+[^/?&]*", suffix);
+            }
+            if (url.matches(".*=s\\d+.*")) {
+                return url.replaceFirst("=s\\d+[^/?&]*", suffix);
+            }
+            return url + suffix;
+        }
+        if (url.contains("i.ytimg.com/vi/")) {
+            return "https://i.ytimg.com/vi/" + videoId + "/maxresdefault.jpg";
+        }
+        return url;
     }
 
     @Nullable
@@ -864,6 +1536,42 @@ public final class MeeTune {
             if (PLAY_MODES[i] == current) next = PLAY_MODES[(i + 1) % PLAY_MODES.length];
         }
         prefs(context).edit().putInt("play_mode", next).apply();
+        return next;
+    }
+
+    /** Toggles Shuffle (PLAYBACK_MODE_SHUFFLE <-> previous non-shuffle mode) and returns the new mode. */
+    public static int toggleShuffle(Context context) {
+        SharedPreferences p = prefs(context);
+        int shuffle = com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants.PLAYBACK_MODE_SHUFFLE;
+        int fallbackAll = com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants.PLAYBACK_MODE_ALL;
+        int current = playMode(context);
+        int next;
+        if (current == shuffle) {
+            next = p.getInt("non_shuffle_mode", fallbackAll);
+            if (next == shuffle) next = fallbackAll;
+            p.edit().putInt("play_mode", next).apply();
+        } else {
+            next = shuffle;
+            p.edit().putInt("non_shuffle_mode", current).putInt("play_mode", shuffle).apply();
+        }
+        return next;
+    }
+
+    /** Cycles Repeat cleanly: Off (PAUSE) -> Repeat All (ALL) -> Repeat One (ONE) -> Off (PAUSE). */
+    public static int cycleRepeat(Context context) {
+        int pause = com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants.PLAYBACK_MODE_PAUSE;
+        int all = com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants.PLAYBACK_MODE_ALL;
+        int one = com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants.PLAYBACK_MODE_ONE;
+        int current = playMode(context);
+        int next;
+        if (current == all) {
+            next = one;
+        } else if (current == one) {
+            next = pause;
+        } else {
+            next = all;
+        }
+        prefs(context).edit().putInt("non_shuffle_mode", next).putInt("play_mode", next).apply();
         return next;
     }
 
@@ -1150,8 +1858,13 @@ public final class MeeTune {
         prefs(context).edit().putBoolean("history_sync", on).apply();
     }
 
-    /** History syncs now: switched on, and signed in. */
+    /** History syncs now: switched on, and signed in (either OAuth2 or Web session). */
     static boolean syncingHistory(Context context) {
-        return historySync(context) && MusicApi.signedIn(context);
+        return historySync(context) && signedIn(context);
+    }
+
+    /** History syncs via WEB_REMIX cookies directly. */
+    static boolean webSyncingHistory(Context context) {
+        return historySync(context) && MusicApi.hasWebSession(context);
     }
 }

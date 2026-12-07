@@ -263,8 +263,11 @@ public class MobileChannelActivity extends MobileActivity
         }
         com.newtube.mobile.ui.common.LiveRingView.bind(findViewById(R.id.mobile_channel_avatar_ring), avatar, live, 0);
         setTextOrGone(R.id.mobile_channel_avatar_live, info.liveBadge);
-        avatar.setOnClickListener(live ? v -> com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter
-                .instance(this).openVideo(info.liveVideoId) : null);
+        avatar.setOnClickListener(live ? v -> {
+            com.newtube.mobile.ui.meetune.MeeTune.markExternalVideoLaunch();
+            com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter
+                    .instance(this).openVideo(info.liveVideoId);
+        } : null);
         avatar.setClickable(live);
         findViewById(R.id.mobile_channel_banner_frame).setVisibility(info.bannerUrl != null ? View.VISIBLE : View.GONE);
         if (info.bannerUrl != null) {
@@ -1168,6 +1171,11 @@ public class MobileChannelActivity extends MobileActivity
     protected void onDestroy() {
         MiniPlayerBridge.unregisterMiniHost(this);
         mTornDown = true;
+
+        if (mSwipeAnim != null) {
+            mSwipeAnim.cancel();
+            mSwipeAnim = null;
+        }
 
         if (mPresenter != null && mPresenter.getView() == this) {
             mPresenter.onViewDestroyed();

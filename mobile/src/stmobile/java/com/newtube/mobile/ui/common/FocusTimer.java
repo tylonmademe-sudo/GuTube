@@ -10,9 +10,12 @@ import android.os.Looper;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+
+import java.lang.ref.WeakReference;
 
 /**
  * GUTUBE(focus): a Pomodoro-style focus timer, started from the greeting's Focus pill. When the
@@ -30,23 +33,28 @@ public final class FocusTimer {
 
     private static final Handler sHandler = new Handler(Looper.getMainLooper());
     private static final Runnable sFire = FocusTimer::fireIfDue;
-    @Nullable private static Activity sResumed;
+    private static boolean sInstalled;
+    @Nullable private static WeakReference<Activity> sResumed;
     private static Context sApp;
 
     private FocusTimer() {
     }
 
     public static void install(@NonNull Application app) {
+        if (sInstalled) {
+            return;
+        }
+        sInstalled = true;
         sApp = app;
         schedule();
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(@NonNull Activity activity) {
-                sResumed = activity;
+                sResumed = new WeakReference<>(activity);
                 fireIfDue();
             }
 
             @Override public void onActivityPaused(@NonNull Activity activity) {
-                if (sResumed == activity) {
+                if (sResumed != null && sResumed.get() == activity) {
                     sResumed = null;
                 }
             }
@@ -55,8 +63,26 @@ public final class FocusTimer {
             @Override public void onActivityStarted(@NonNull Activity activity) { }
             @Override public void onActivityStopped(@NonNull Activity activity) { }
             @Override public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle state) { }
-            @Override public void onActivityDestroyed(@NonNull Activity activity) { }
+            @Override public void onActivityDestroyed(@NonNull Activity activity) {
+                if (sResumed != null && sResumed.get() == activity) {
+                    sResumed = null;
+                }
+            }
         });
+    }
+
+    @VisibleForTesting
+    @Nullable
+    static Activity resumedForTest() {
+        return sResumed != null ? sResumed.get() : null;
+    }
+
+    @VisibleForTesting
+    static void resetForTest() {
+        sInstalled = false;
+        sResumed = null;
+        sApp = null;
+        sHandler.removeCallbacks(sFire);
     }
 
     /** The picked length, in minutes. */
@@ -111,8 +137,8 @@ public final class FocusTimer {
     }
 
     private static void fireIfDue() {
-        Activity activity = sResumed;
-        if (remainingMs() != 0 || activity == null || activity.isFinishing()) {
+        Activity activity = sResumed != null ? sResumed.get() : null;
+        if (remainingMs() != 0 || activity == null || activity.isFinishing() || activity.isDestroyed()) {
             return; // not running, not yet, or nothing in front: the next resumed screen asks
         }
         stop();

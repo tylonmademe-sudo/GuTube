@@ -8,8 +8,10 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.os.Binder;
+import android.os.Build;
 import android.os.IBinder;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
@@ -34,6 +36,8 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.utils.ClickbaitRemover;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+
+import java.lang.ref.WeakReference;
 
 /**
  * Lightweight foreground service that keeps audio playing when {@link MobilePlaybackActivity} is
@@ -79,7 +83,7 @@ public class MobilePlaybackService extends Service {
             | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
             | PlaybackStateCompat.ACTION_STOP;
 
-    private final IBinder mBinder = new LocalBinder();
+    private final LocalBinder mBinder = new LocalBinder(this);
 
     private PlayerNotificationManager mNotificationManager;
     private MediaSessionCompat mMediaSession;
@@ -88,6 +92,7 @@ public class MobilePlaybackService extends Service {
     private ExoPlayer mPlayer;
     private Player mNotificationPlayer;
     private Player.Listener mSessionSyncListener;
+    @Nullable private PendingIntent mContentIntent;
     private boolean mIsForeground;
     /** GUTUBE(issue #235): the last pause came from a media key and nothing has played since. */
     private boolean mKeyPaused;
@@ -105,9 +110,21 @@ public class MobilePlaybackService extends Service {
     // Held so it can be cleared from Glide on release (avoids the leaked SIZE_ORIGINAL target).
     private CustomTarget<Bitmap> mArtTarget;
 
-    public class LocalBinder extends Binder {
+    public static class LocalBinder extends Binder {
+        @Nullable private volatile WeakReference<MobilePlaybackService> mService;
+
+        LocalBinder(MobilePlaybackService service) {
+            mService = new WeakReference<>(service);
+        }
+
+        @Nullable
         public MobilePlaybackService getService() {
-            return MobilePlaybackService.this;
+            WeakReference<MobilePlaybackService> ref = mService;
+            return ref != null ? ref.get() : null;
+        }
+
+        void clear() {
+            mService = null;
         }
     }
 
@@ -239,12 +256,20 @@ public class MobilePlaybackService extends Service {
     }
 
     private void skipToNext() {
+        MobilePlaybackActivity current = MobilePlaybackActivity.getCurrent();
+        if (current != null) {
+            Utils.post(() -> current.notifyGmieSkipFromService("NOTIFICATION_NEXT"));
+        }
         if (mPresenter != null) {
             Utils.post(() -> mPresenter.onNextClicked());
         }
     }
 
     private void skipToPrevious() {
+        MobilePlaybackActivity current = MobilePlaybackActivity.getCurrent();
+        if (current != null) {
+            Utils.post(() -> current.notifyGmieSkipFromService("NOTIFICATION_PREVIOUS"));
+        }
         if (mPresenter != null) {
             Utils.post(() -> mPresenter.onPreviousClicked());
         }
@@ -260,6 +285,12 @@ public class MobilePlaybackService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         // The Activity keeps the service bound; nothing to do on plain start.
         return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        com.newtube.mobile.gmie.MusicEventTracker.instance(this).flushAsync();
+        super.onTaskRemoved(rootIntent);
     }
 
     /**
@@ -284,6 +315,7 @@ public class MobilePlaybackService extends Service {
 
         mPresenter = presenter;
         mPlayer = player;
+        mContentIntent = contentIntent;
         mNotificationPlayer = new QueueForwardingPlayer(player);
 
         mMediaSession = new MediaSessionCompat(getApplicationContext(), getPackageName());
@@ -363,6 +395,9 @@ public class MobilePlaybackService extends Service {
             }
         });
         mMediaSession.setActive(true);
+        if (mContentIntent != null) {
+            mMediaSession.setSessionActivity(mContentIntent);
+        }
 
         // Media3 batches callbacks into one event set. Sync once for that set, rather than rebuilding
         // and sending identical metadata/album-art parcels for each callback during an open or seek.
@@ -399,7 +434,7 @@ public class MobilePlaybackService extends Service {
                     @Nullable
                     @Override
                     public PendingIntent createCurrentContentIntent(Player player) {
-                        return contentIntent;
+                        return mContentIntent;
                     }
 
                     @Nullable
@@ -418,10 +453,16 @@ public class MobilePlaybackService extends Service {
                 .setNotificationListener(new PlayerNotificationManager.NotificationListener() {
                     @Override
                     public void onNotificationPosted(int notificationId, Notification notification, boolean ongoing) {
-                        if (ongoing) {
-                            // Promote to foreground so audio keeps playing when backgrounded / screen off.
+                        boolean keepForeground = ongoing || (mIsForeground && mPlayer != null && mPlayer.getPlayWhenReady());
+                        if (keepForeground) {
+                            // Promote to foreground (with explicit MEDIA_PLAYBACK type on API 29+/34+) and keep
+                            // it alive across brief inter-track buffering/transitions (e.g. Door -> Dreiton).
                             try {
-                                startForeground(notificationId, notification);
+                                int fgsType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                                        ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                                        : 0;
+                                ServiceCompat.startForeground(
+                                        MobilePlaybackService.this, notificationId, notification, fgsType);
                                 mIsForeground = true;
                             } catch (IllegalStateException e) {
                                 // API 31+ ForegroundServiceStartNotAllowedException (an ISE subclass;
@@ -448,6 +489,9 @@ public class MobilePlaybackService extends Service {
                             // foreground grant and the service alive (see attachPlayer).
                             return;
                         }
+                        if (dismissedByUser) {
+                            com.newtube.mobile.ui.meetune.MeeTune.clearMusicSession(MobilePlaybackService.this);
+                        }
                         ServiceCompat.stopForeground(MobilePlaybackService.this, ServiceCompat.STOP_FOREGROUND_REMOVE);
                         mIsForeground = false;
                         stopSelf();
@@ -471,6 +515,14 @@ public class MobilePlaybackService extends Service {
     /** Detach + tear down media session and notification. Called before the player is released. */
     public void detachPlayer() {
         releaseInternal(true);
+    }
+
+    /** Updates the PendingIntent launched when tapping the media notification or lock-screen card. */
+    public void setContentIntent(@Nullable PendingIntent contentIntent) {
+        mContentIntent = contentIntent;
+        if (mMediaSession != null && contentIntent != null) {
+            mMediaSession.setSessionActivity(contentIntent);
+        }
     }
 
     /**
@@ -516,11 +568,14 @@ public class MobilePlaybackService extends Service {
         mPresenter = null;
         mPlayer = null;
         mNotificationPlayer = null;
+        mOnExternalPlay = null;
+        mContentIntent = null;
     }
 
     @Override
     public void onDestroy() {
         releaseInternal(true);
+        mBinder.clear();
         super.onDestroy();
     }
 

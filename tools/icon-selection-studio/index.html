@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GuTube Icon Selection Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- Top Header -->
+    <header class="studio-header">
+      <div class="header-left">
+        <button id="sidebarToggleBtn" class="btn-icon mobile-only" aria-label="Toggle navigation">☰</button>
+        <div class="brand-block">
+          <h1 class="studio-title">GuTube Icon Studio</h1>
+          <span class="studio-subtitle">Visual Review &amp; Selection Workspace (Read-Only Inventory)</span>
+        </div>
+      </div>
+
+      <div class="header-metrics" id="headerMetrics">
+        <div class="metric-pill">
+          <span class="metric-label">Unique Designs</span>
+          <strong id="metricUniqueDesigns">0</strong>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">Resources</span>
+          <strong id="metricTotalResources">0</strong>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">Reviewed</span>
+          <strong id="metricReviewed">0 / 0</strong>
+        </div>
+        <div class="metric-pill metric-approved">
+          <span class="metric-label">Approved</span>
+          <strong id="metricApproved">0</strong>
+        </div>
+        <div class="metric-pill metric-keep">
+          <span class="metric-label">Keep Original</span>
+          <strong id="metricKeep">0</strong>
+        </div>
+        <div class="unsaved-pill hidden" id="unsavedIndicator">Unsaved changes</div>
+      </div>
+    </header>
+
+    <div class="progress-track">
+      <div class="progress-fill" id="progressBarFill" style="width: 0%"></div>
+    </div>
+
+    <!-- Main Body -->
+    <div class="studio-body">
+      <!-- Left Sidebar -->
+      <aside class="studio-sidebar" id="studioSidebar">
+        <div class="sidebar-section-label">Views</div>
+        <nav class="sidebar-nav" id="sidebarNav"></nav>
+
+        <div class="sidebar-footer-note">
+          <div><strong>Sizing Baseline</strong></div>
+          <p>24×24 canonical grid (<code>ICON_XS</code>–<code>ICON_XL</code>, <code>ICON_SPECIAL</code>). Original Android containers &amp; 48dp touch targets remain untouched.</p>
+        </div>
+      </aside>
+
+      <!-- Main Gallery Column -->
+      <main class="studio-main">
+        <div class="gallery-toolbar">
+          <div class="toolbar-row">
+            <input type="search" id="searchInput" class="toolbar-input search-input"
+              placeholder="Search icon name, resource, canonical key, duplicate group, or usage file..." />
+            <select id="filterModule" class="toolbar-select" aria-label="Filter by module">
+              <option value="ALL">Module: All</option>
+              <option value="SHARED">Module: Shared</option>
+              <option value="VIDEO">Module: Video</option>
+              <option value="MUSIC">Module: Music</option>
+              <option value="CAR">Module: Car</option>
+              <option value="COMMON_LEGACY">Module: Legacy Common</option>
+            </select>
+            <select id="filterCategory" class="toolbar-select" aria-label="Filter by category">
+              <option value="ALL">Category: All</option>
+            </select>
+            <select id="filterStatus" class="toolbar-select" aria-label="Filter by status">
+              <option value="ALL">Status: All</option>
+              <option value="NOT_REVIEWED">Needs Review</option>
+              <option value="APPROVED_REPLACE">Approved Replace</option>
+              <option value="KEEP_ORIGINAL">Keep Original</option>
+            </select>
+            <select id="filterAssetType" class="toolbar-select" aria-label="Filter by asset type">
+              <option value="ALL">Type: All</option>
+              <option value="VECTOR">VECTOR</option>
+              <option value="PNG">PNG</option>
+              <option value="WEBP">WEBP</option>
+              <option value="XML">Composite XML</option>
+              <option value="CANVAS">Canvas</option>
+              <option value="LOTTIE">Lottie</option>
+            </select>
+          </div>
+          <div class="toolbar-row toolbar-row-secondary">
+            <div class="toolbar-checks">
+              <label class="check-chip"><input type="checkbox" id="filterDuplicatesOnly" /> Duplicates only</label>
+              <label class="check-chip"><input type="checkbox" id="filterSpecialOnly" /> Special assets only</label>
+            </div>
+            <div class="toolbar-controls-right">
+              <select id="sortSelect" class="toolbar-select" aria-label="Sort icons">
+                <option value="USAGE_DESC">Sort: Usage count (high → low)</option>
+                <option value="NAME_ASC">Sort: Name (A → Z)</option>
+                <option value="UNREVIEWED_FIRST">Sort: Unreviewed first</option>
+              </select>
+              <select id="densitySelect" class="toolbar-select" aria-label="Grid density">
+                <option value="comfortable">Grid: Comfortable</option>
+                <option value="compact">Grid: Compact</option>
+                <option value="spacious">Grid: Spacious</option>
+              </select>
+              <span class="batch-info" id="resultsCountLabel">0 designs</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="gallery-scroll" id="galleryScroll">
+          <div class="icon-grid density-comfortable" id="iconGrid"></div>
+          <div class="batch-pager" id="batchPager">
+            <button id="prevBatchBtn" class="btn-secondary">← Previous Batch</button>
+            <span id="batchPageLabel">Batch 1 of 1</span>
+            <button id="nextBatchBtn" class="btn-secondary">Next Batch →</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Selection Drawer -->
+      <aside class="selection-drawer hidden" id="selectionDrawer" aria-label="Icon selection details">
+        <div class="drawer-header">
+          <div>
+            <div class="drawer-eyebrow" id="drawerEyebrow">Icon Review</div>
+            <h2 class="drawer-title" id="drawerTitle">—</h2>
+          </div>
+          <button id="closeDrawerBtn" class="btn-icon" aria-label="Close drawer">✕</button>
+        </div>
+
+        <div class="drawer-body" id="drawerBody">
+          <!-- Section A: Icon Identity -->
+          <section class="drawer-section">
+            <h3 class="section-heading">A. Icon Identity</h3>
+            <div class="identity-compare">
+              <div class="preview-box">
+                <span class="preview-tag">BEFORE (ORIGINAL)</span>
+                <div class="preview-canvas checkerboard" id="drawerBeforePreview"></div>
+                <span class="preview-meta" id="drawerBeforeMeta"></span>
+              </div>
+              <div class="preview-arrow">→</div>
+              <div class="preview-box">
+                <span class="preview-tag">AFTER (SELECTION)</span>
+                <div class="preview-canvas checkerboard" id="drawerAfterPreview"></div>
+                <span class="preview-meta" id="drawerAfterMeta"></span>
+              </div>
+            </div>
+
+            <div id="drawerSpecialNotice" class="notice-banner notice-warning hidden"></div>
+            <div id="drawerSharedNotice" class="notice-banner notice-info hidden"></div>
+
+            <dl class="identity-meta-grid" id="drawerIdentityMeta"></dl>
+            <details class="usage-details">
+              <summary id="drawerUsageSummary">Usage locations (0)</summary>
+              <ul class="usage-list" id="drawerUsageList"></ul>
+            </details>
+          </section>
+
+          <!-- Section B: Recommended Replacement -->
+          <section class="drawer-section">
+            <h3 class="section-heading">B. Recommended Replacement</h3>
+            <div id="drawerRecommendedBox"></div>
+          </section>
+
+          <!-- Section C: Style Variations -->
+          <section class="drawer-section">
+            <h3 class="section-heading">C. Style Variations</h3>
+            <div id="drawerVariationsBox" class="variations-grid"></div>
+          </section>
+
+          <!-- Section D: Alternative Icons -->
+          <section class="drawer-section">
+            <h3 class="section-heading">D. Alternative Icons (Phosphor MIT)</h3>
+            <div id="drawerAlternativesBox" class="alternatives-grid"></div>
+            <div class="alt-search-wrap">
+              <input type="search" id="phosphorSearchInput" class="toolbar-input"
+                placeholder="Search all 1,512 Phosphor icons (e.g. play, heart, gear)..." />
+              <div id="phosphorSearchResults" class="alternatives-grid"></div>
+            </div>
+          </section>
+
+          <!-- Section E: Keep Original -->
+          <section class="drawer-section">
+            <h3 class="section-heading">E. Keep Original</h3>
+            <p class="section-desc">Retain the existing Android asset without generating a replacement.</p>
+            <div class="action-row">
+              <button id="keepOriginalBtn" class="btn-secondary">Keep Original</button>
+              <button id="resetSelectionBtn" class="btn-ghost">Reset Selection</button>
+            </div>
+          </section>
+
+          <!-- Section F: Custom Upload -->
+          <section class="drawer-section">
+            <h3 class="section-heading">F. Upload Custom Icon</h3>
+            <div class="upload-dropzone" id="uploadDropzone">
+              <input type="file" id="customFileInput" accept=".svg,.png,.webp,.jpg,.jpeg" hidden />
+              <p class="dropzone-title">Drag &amp; drop SVG, PNG, WebP, or JPG here</p>
+              <button type="button" id="uploadTriggerBtn" class="btn-secondary">Upload Custom Icon</button>
+            </div>
+            <div id="uploadErrorBox" class="notice-banner notice-error hidden"></div>
+            <div id="uploadPreviewBox" class="upload-preview-card hidden">
+              <div class="preview-canvas checkerboard" id="uploadPreviewCanvas"></div>
+              <div class="upload-preview-info">
+                <div id="uploadFileName" class="upload-filename"></div>
+                <div id="uploadFileMeta" class="upload-filemeta"></div>
+                <div class="action-row">
+                  <button type="button" id="selectCustomBtn" class="btn-primary">Select Custom Icon</button>
+                  <button type="button" id="cancelCustomBtn" class="btn-ghost">Cancel</button>
+                  <button type="button" id="removeCustomBtn" class="btn-ghost">Remove Custom Icon</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="drawer-footer">
+          <button id="drawerPrevBtn" class="btn-secondary">← Previous Icon</button>
+          <button id="drawerNextBtn" class="btn-secondary">Next Icon →</button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Persistent Bottom Save Bar -->
+    <footer class="studio-footer">
+      <div class="footer-status" id="footerSaveStatus">Ready</div>
+      <div class="footer-actions">
+        <input type="file" id="importJsonInput" accept=".json" hidden />
+        <button id="importJsonBtn" class="btn-secondary">Import JSON</button>
+        <button id="exportJsonBtn" class="btn-secondary">Export JSON</button>
+        <button id="saveChangesBtn" class="btn-primary">Save Changes</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

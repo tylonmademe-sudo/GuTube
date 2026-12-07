@@ -49,7 +49,7 @@ public final class SettingsRow {
     }
 
     /** Builds a {@link #KIND_CUSTOM} row's view; {@code page} opens choice sheets as rows do. */
-    interface Custom {
+    public interface Custom {
         android.view.View create(@NonNull android.view.ViewGroup parent, @NonNull SettingsAdapter.Listener page);
     }
 
@@ -104,7 +104,7 @@ public final class SettingsRow {
         return row;
     }
 
-    static SettingsRow custom(CharSequence title, @NonNull Custom custom) {
+    public static SettingsRow custom(CharSequence title, @NonNull Custom custom) {
         SettingsRow row = new SettingsRow(KIND_CUSTOM);
         row.title = title;
         row.custom = custom;

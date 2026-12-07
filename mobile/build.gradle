@@ -1,6 +1,7 @@
 apply from: gradle.ext.sharedModulesConstants
 
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.BuiltArtifactsLoader
@@ -147,6 +148,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        compose = true
     }
 
     // NEWTUBE(fdroid): no "Dependency metadata" block in the APK signing block. AGP adds it for
@@ -219,8 +221,8 @@ android {
     buildTypes {
         release {
             // Enable minification
-            // shrinkResources true
-            // minifyEnabled true
+            shrinkResources true
+            minifyEnabled true
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
@@ -252,6 +254,7 @@ android {
             debuggable false
             // Retain the production no-minification contract while measuring release code.
             minifyEnabled false
+            shrinkResources false
             matchingFallbacks = ['release']
             buildConfigField "boolean", "BENCHMARK", "true"
             // Match the existing debug install identity; never require uninstalling user data.
@@ -297,6 +300,8 @@ android {
                 'META-INF/notice.txt',
                 'META-INF/ASL2.0',
                 'META-INF/*.kotlin_module',
+                'META-INF/androidx/*/LICENSE.txt',
+                'google/protobuf/*.proto',
                 'DebugProbesKt.bin'
             ]
         }
@@ -351,8 +356,8 @@ android {
             // 1.0.0 -> 10000, 1.0.1 -> 10001, 1.1.0 -> 10100, 2.0.0 -> 20000.
             // GUTUBE: every release has a code name after its number (Settings > About, App info);
             // APK files and the update manifest use the number alone.
-            versionCode 111184
-            versionName "1.7"
+            versionCode 111185
+            versionName "1.9"
         }
     }
 }
@@ -382,9 +387,10 @@ def registerEmbeddedArtProfile(variant) {
     def override = project.findProperty('profgenPath')
     def profgenPath = override != null ? providers.provider { override.toString() }
             : androidComponents.sdkComponents.sdkDirectory.map { it.file('cmdline-tools/latest/bin/profgen').asFile.absolutePath }
+    def dexTask = variant.minifyEnabled ? "minify${cap}WithR8" : "mergeDex${cap}"
     def task = tasks.register("generate${cap}EmbeddedArtProfile", EmbeddedArtProfileTask) {
-        dependsOn("mergeDex${cap}", "merge${cap}ArtProfile")
-        dexFiles.from(layout.buildDirectory.dir("intermediates/dex/${variant.name}/mergeDex${cap}").map {
+        dependsOn(dexTask, "merge${cap}ArtProfile")
+        dexFiles.from(layout.buildDirectory.dir("intermediates/dex/${variant.name}/${dexTask}").map {
             it.asFileTree.matching { include 'classes*.dex' }
         })
         humanReadableProfile.from(layout.buildDirectory.file(
@@ -462,6 +468,13 @@ dependencies {
     // NEWTUBE(update-flow): the phone's update sheet drives the updater directly (AppUpdates)
     stmobileImplementation dependencies.project(':appupdatechecker2')
 
+    // MEETUNE(compose ambient + expressive seekbar): BOM + Material3 1.5.0-alpha15 (LinearWavyProgressIndicator)
+    def composeBom = platform('androidx.compose:compose-bom:2026.03.00')
+    stmobileImplementation composeBom
+    stmobileImplementation 'androidx.compose.ui:ui'
+    stmobileImplementation 'androidx.compose.foundation:foundation'
+    stmobileImplementation 'androidx.compose.material3:material3:1.5.0-alpha15'
+
     //////// END PLAYER ENGINE //////////
 
     testImplementation 'junit:junit:' + junitVersion
@@ -489,9 +502,6 @@ dependencies {
     // as `implementation`, so it isn't exposed transitively). Same version-pinned coordinate the
     // :common module already declares for WebProxyDialog; the root build forces okhttpVersion.
     implementation 'com.squareup.okhttp3:okhttp:' + okhttpVersion
-
-    // GUTUBE(tv install): ADB over Wi-Fi to install GuTube TV from the phone
-    implementation 'dev.mobile:dadb:2.0.0'
 
     // debugImplementation 'com.squareup.leakcanary:leakcanary-android:2.14'
 

@@ -37,8 +37,8 @@ public final class PlayerSpotlightFrame extends FrameLayout {
     private final float mDensity;
     private final float mSpotlightSizePx;
     private final float mProximityPx;
-    private final float mCornerPx;
-    private final float mEdgeCornerPx;
+    private float mCornerPx;
+    private float mEdgeCornerPx;
 
     private final RadialGradient mLightShader;
     private final RadialGradient mEdgeShader;
@@ -63,6 +63,7 @@ public final class PlayerSpotlightFrame extends FrameLayout {
     private boolean mWasDrawn;
     private boolean mTickScheduled;
     private long mLastTickMs;
+    private boolean mBorderGlowEnabled = true;
 
     public PlayerSpotlightFrame(@NonNull Context context) {
         this(context, null);
@@ -149,6 +150,26 @@ public final class PlayerSpotlightFrame extends FrameLayout {
         scheduleTick();
     }
 
+    public void setBorderGlowEnabled(boolean enabled) {
+        if (mBorderGlowEnabled != enabled) {
+            mBorderGlowEnabled = enabled;
+            invalidate();
+        }
+    }
+
+    public void setCornerRadiusDp(float dp) {
+        mCornerPx = Math.max(0f, dp * mDensity);
+        float halfStroke = 0.5f * mDensity;
+        mEdgeCornerPx = Math.max(0f, mCornerPx - halfStroke);
+        int w = getWidth();
+        int h = getHeight();
+        if (w > 0 && h > 0) {
+            mClipPath.reset();
+            mClipPath.addRoundRect(mSurfaceRect, mCornerPx, mCornerPx, Path.Direction.CW);
+        }
+        invalidate();
+    }
+
     /** Resets presence, flare, and pointer state cleanly (e.g. player hidden or detached). */
     public void reset() {
         mPointerActive = false;
@@ -209,7 +230,7 @@ public final class PlayerSpotlightFrame extends FrameLayout {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
-        if (mPresence <= 0.001f || getWidth() <= 0 || getHeight() <= 0) {
+        if (!mBorderGlowEnabled || mPresence <= 0.001f || getWidth() <= 0 || getHeight() <= 0) {
             return;
         }
         float size = mSpotlightSizePx * (1f + 0.2f * mFlare);

@@ -59,14 +59,24 @@ public class TiltGlassCard extends GlassView {
             float w = getWidth();
             float h = getHeight();
             if (w <= 0 || h <= 0) {
+                mLastPhysicsNanos = 0L;
                 mIsPhysicsRunning = false;
                 return;
             }
 
-            // Silky LERP smoothing factors
-            float rotFactor = mIsTouching ? 0.30f : 0.12f;
-            float scaleFactor = mIsTouching ? 0.22f : 0.12f;
-            float glareFactor = mIsTouching ? 0.30f : 0.14f;
+            long nowNanos = android.os.SystemClock.elapsedRealtimeNanos();
+            float dtSec = mLastPhysicsNanos == 0L ? (1f / 60f)
+                    : Math.min(0.05f, Math.max(0.002f, (nowNanos - mLastPhysicsNanos) / 1_000_000_000f));
+            mLastPhysicsNanos = nowNanos;
+            float frames60 = dtSec * 60f;
+
+            // Refresh-rate-invariant exponential LERP smoothing
+            float rotBase = mIsTouching ? 0.30f : 0.12f;
+            float scaleBase = mIsTouching ? 0.22f : 0.12f;
+            float glareBase = mIsTouching ? 0.30f : 0.14f;
+            float rotFactor = 1f - (float) Math.pow(1f - rotBase, frames60);
+            float scaleFactor = 1f - (float) Math.pow(1f - scaleBase, frames60);
+            float glareFactor = 1f - (float) Math.pow(1f - glareBase, frames60);
 
             mCurrentRotX += (mTargetRotX - mCurrentRotX) * rotFactor;
             mCurrentRotY += (mTargetRotY - mCurrentRotY) * rotFactor;
@@ -251,21 +261,51 @@ public class TiltGlassCard extends GlassView {
     }
 
     private void startPhysics() {
+        if (com.newtube.mobile.ui.common.BatterySaver.animationsDisabled(getContext())) {
+            mCurrentRotX = mTargetRotX;
+            mCurrentRotY = mTargetRotY;
+            mCurrentScale = mTargetScale;
+            mCurrentGlareX = mTargetGlareX;
+            mCurrentGlareY = mTargetGlareY;
+            mCurrentGlareAlpha = mTargetGlareAlpha;
+            setRotationX(mCurrentRotX);
+            setRotationY(mCurrentRotY);
+            setScaleX(mCurrentScale);
+            setScaleY(mCurrentScale);
+            invalidate();
+            return;
+        }
         if (!mIsPhysicsRunning) {
             mIsPhysicsRunning = true;
+            mLastPhysicsNanos = 0L;
             removeCallbacks(mPhysicsLoop);
             postOnAnimation(mPhysicsLoop);
         }
     }
 
+    private long mLastPhysicsNanos = 0L;
+    @Nullable private RadialGradient mGlareShader;
+    private final android.graphics.Matrix mGlareMatrix = new android.graphics.Matrix();
+    private final int[] mGlareColors = new int[3];
+    private final float[] mGlareStops = new float[] {0f, 0.45f, 0.85f};
+    private float mLastGlareRadius = -1f;
+    private int mLastGlareAlpha = -1;
+
     private void updateGlareShader(float w, float h) {
         float radius = Math.max(w, h) * 0.70f;
         int a1 = Math.round(mCurrentGlareAlpha * 255);
-        int a2 = Math.round(mCurrentGlareAlpha * 0.22f * 255);
-        mGlarePaint.setShader(new RadialGradient(
-                mCurrentGlareX, mCurrentGlareY, radius,
-                new int[] {(a1 << 24) | 0xFFFFFF, (a2 << 24) | 0xFFFFFF, 0x00FFFFFF},
-                new float[] {0f, 0.45f, 0.85f}, Shader.TileMode.CLAMP));
+        if (mGlareShader == null || Math.abs(radius - mLastGlareRadius) > 1f || Math.abs(a1 - mLastGlareAlpha) > 1) {
+            int a2 = Math.round(mCurrentGlareAlpha * 0.22f * 255);
+            mGlareColors[0] = (a1 << 24) | 0xFFFFFF;
+            mGlareColors[1] = (a2 << 24) | 0xFFFFFF;
+            mGlareColors[2] = 0x00FFFFFF;
+            mGlareShader = new RadialGradient(0f, 0f, radius, mGlareColors, mGlareStops, Shader.TileMode.CLAMP);
+            mLastGlareRadius = radius;
+            mLastGlareAlpha = a1;
+            mGlarePaint.setShader(mGlareShader);
+        }
+        mGlareMatrix.setTranslate(mCurrentGlareX, mCurrentGlareY);
+        mGlareShader.setLocalMatrix(mGlareMatrix);
     }
 
     @Override

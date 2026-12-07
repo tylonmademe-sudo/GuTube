@@ -57,6 +57,7 @@ final class BrowseTopBar {
      */
     void syncMark(Activity activity) {
         com.newtube.mobile.ui.common.AppIcon.show((ImageView) mMark, true);
+        ((ImageView) mMark).setImageTintList(null);
         show(mSubScreen, mSubTitle);
     }
 
@@ -82,20 +83,24 @@ final class BrowseTopBar {
             mTitle.setLetterSpacing(-0.01f);
             mTitle.setIncludeFontPadding(true);
         } else {
-            mTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 21);
-            mTitle.setTypeface(com.newtube.mobile.ui.common.AppFonts.displayBold(ctx));
-            mTitle.setLetterSpacing(-0.035f);
+            mTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20);
+            mTitle.setTypeface(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD));
+            mTitle.setLetterSpacing(-0.04f);
             mTitle.setIncludeFontPadding(false);
+            mTitle.setTextColor(0xFFFFFFFF);
         }
 
         float density = mMark.getResources().getDisplayMetrics().density;
+        ((ImageView) mMark).setImageTintList(null);
         View parent = (View) mMark.getParent();
         if (parent != null) {
             parent.setPaddingRelative(0, parent.getPaddingTop(), Math.round(8 * density), parent.getPaddingBottom());
         }
         ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) mMark.getLayoutParams();
         if (lp != null) {
-            lp.setMarginEnd(named ? Math.round(6 * density) : 0);
+            lp.width = Math.round(29 * density);
+            lp.height = Math.round(20 * density);
+            lp.setMarginEnd(named ? Math.round(5 * density) : 0);
             mMark.setLayoutParams(lp);
         }
     }
